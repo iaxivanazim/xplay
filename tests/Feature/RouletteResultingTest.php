@@ -242,4 +242,71 @@ class RouletteResultingTest extends TestCase
         ]);
         $this->assertEquals(68, $apiResponse->json('bet_position.0.position_index'));
     }
+
+    public function test_roulette_modal_renders_left_right_navigation_and_moves_between_results(): void
+    {
+        $admin = $this->getAdmin();
+
+        $tab = Tab::firstOrCreate(
+            ['tab_number' => 103],
+            ['table_name' => 'TAB-103', 'game_type_id' => 3, 'status' => 1, 'active_mac' => '00:11:22:33:44:03']
+        );
+
+        $baseTime = now()->subMinutes(10);
+        $rounds = [
+            ['game_no' => 'ROU-MODAL-NAV-1', 'num' => 5,  'col' => 'red',   'at' => $baseTime->copy()],
+            ['game_no' => 'ROU-MODAL-NAV-2', 'num' => 17, 'col' => 'black', 'at' => $baseTime->copy()->addMinutes(2)],
+            ['game_no' => 'ROU-MODAL-NAV-3', 'num' => 0,  'col' => 'green', 'at' => $baseTime->copy()->addMinutes(4)],
+        ];
+
+        foreach ($rounds as $r) {
+            RouletteHistory::create([
+                'table_id'        => $tab->id,
+                'game_no'         => $r['game_no'],
+                'tab_id'          => (string) $tab->tab_number,
+                'resolved_tab_id' => $tab->id,
+                'winning_number'  => $r['num'],
+                'winning_colour'  => $r['col'],
+                'roulette_type'   => 'European',
+                'bet_position'    => [
+                    ['position_index' => 1, 'position' => 'RED', 'label' => 'Red', 'amount' => 50, 'is_win' => $r['col'] === 'red', 'win_amount' => $r['col'] === 'red' ? 100 : 0],
+                ],
+                'bet_numbers'     => [$r['num']],
+                'bet_amount'      => 50.00,
+                'win_amount'      => $r['col'] === 'red' ? 100.00 : 0.00,
+                'current_credit'  => 1000.00,
+                'date_time'       => $r['at'],
+            ]);
+        }
+
+        $page = $this->actingAs($admin)->get("/history?game=ROL&table_id={$tab->id}");
+        $page->assertStatus(200);
+        $page->assertSee('roulette-modal-view', false);
+        $page->assertSee('btnModalPrevResult', false);
+        $page->assertSee('btnModalNextResult', false);
+        $page->assertSee("navigateModalResult('prev')", false);
+        $page->assertSee("navigateModalResult('next')", false);
+        $page->assertSee('ROU-MODAL-NAV-3', false);
+        $page->assertSee('ROU-MODAL-NAV-2', false);
+        $page->assertSee('ROU-MODAL-NAV-1', false);
+
+        // Moving Left (prev = older) from latest ROU-MODAL-NAV-3 -> ROU-MODAL-NAV-2
+        $latestResp = $this->actingAs($admin)->getJson("/api/v1/history/roulette/table/{$tab->id}?tab_only=1&game_no=ROU-MODAL-NAV-3");
+        $latestResp->assertStatus(200);
+        $latestResp->assertJsonPath('prev_game_no', 'ROU-MODAL-NAV-2');
+        $latestResp->assertJsonPath('next_game_no', null);
+
+        $prevResp = $this->actingAs($admin)->getJson("/api/v1/history/roulette/table/{$tab->id}?tab_only=1&game_no=ROU-MODAL-NAV-2");
+        $prevResp->assertStatus(200);
+        $prevResp->assertJsonPath('data.0.winning_number', 17);
+        $prevResp->assertJsonPath('prev_game_no', 'ROU-MODAL-NAV-1');
+        $prevResp->assertJsonPath('next_game_no', 'ROU-MODAL-NAV-3');
+
+        // Moving Left again -> oldest ROU-MODAL-NAV-1, Moving Right -> ROU-MODAL-NAV-3
+        $oldestResp = $this->actingAs($admin)->getJson("/api/v1/history/roulette/table/{$tab->id}?tab_only=1&game_no=ROU-MODAL-NAV-1");
+        $oldestResp->assertStatus(200);
+        $oldestResp->assertJsonPath('data.0.winning_number', 5);
+        $oldestResp->assertJsonPath('prev_game_no', null);
+        $oldestResp->assertJsonPath('next_game_no', 'ROU-MODAL-NAV-2');
+    }
 }

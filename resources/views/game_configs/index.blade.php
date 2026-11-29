@@ -122,8 +122,8 @@
                                         @endif
                                         @if($cfg->gameType?->code === 'BAC')
                                             <div>
-                                                <span class="text-white-50">Commission:</span>
-                                                <span class="text-info">{{ $cfg->baccarat_6_commission ? 'No-Commission (Punto Banco / Super 6)' : ($cfg->commission * 100) . '%' }}</span>
+                                                <span class="text-white-50">Commission Mode:</span>
+                                                <span class="text-info">{{ $cfg->baccarat_6_commission ? 'No Commission (Super 6 / Banker 6 pays 50%)' : 'Standard Commission (5% on Banker)' }}</span>
                                             </div>
                                         @endif
                                         @if($cfg->gameType?->code === 'AB' && $cfg->andar_bahar_game_count !== null)
@@ -190,7 +190,7 @@
                                     @foreach($cfg->payoutRules->where('is_active', 1) as $rule)
                                         <span class="badge" style="background:#161f28; border:1px solid #233547; color:#cbd5e1; font-weight:normal; font-size:11px;">
                                             {{ $rule->payoutRule?->bet_name }}:
-                                            <strong class="text-warning">{{ $rule->payout_multiplier ?? $rule->payoutRule?->payout_multiplier }}x</strong>
+                                            <strong class="text-warning">{{ $cfg->resolvePayoutMultiplier($rule->payoutRule, $rule->payout_multiplier) }}x</strong>
                                         </span>
                                     @endforeach
                                 </div>

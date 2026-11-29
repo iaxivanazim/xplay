@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\GameConfig;
 use App\Models\GameTable;
 use App\Models\Tab;
 use App\Models\TabStatus;
@@ -42,10 +43,22 @@ class StationResultController extends Controller
         $winningNumber = (int)$request->input('winning_number');
         $tabBets       = $request->input('tab_bets', []);
 
-        // If no tab_bets passed, look for bets in session/cache or create default entry
+        // If no tab_bets passed, resolve active tabs from station GameConfig first, then legacy Tab fallback
         if (empty($tabBets)) {
-            // Check if active tabs are assigned to this table
-            $tabs = Tab::where('id', $tableId)->orWhere('game_type_id', 3)->take(2)->get();
+            $tabs = collect();
+            $config = GameConfig::with(['tabs', 'gameType'])
+                ->where('id', $tableId)
+                ->whereHas('gameType', fn ($q) => $q->whereIn('code', ['ROL', 'ROU']))
+                ->first();
+
+            if ($config && $config->tabs->isNotEmpty()) {
+                $tabs = $config->tabs->take(2);
+            }
+
+            if ($tabs->isEmpty()) {
+                $tabs = Tab::where('id', $tableId)->orWhere('game_type_id', 3)->take(2)->get();
+            }
+
             if ($tabs->isNotEmpty()) {
                 foreach ($tabs as $t) {
                     $tabBets[$t->table_name ?? $t->id] = [

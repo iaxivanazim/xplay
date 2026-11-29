@@ -11,39 +11,37 @@ use Illuminate\Http\Request;
 class GameConfigApiController extends Controller
 {
     /**
-     * List all game configurations with their current device_ip.
+     * List all game configurations with all attributes and effective payout rules.
      * GET /api/v1/game-configs
      */
     public function index(): JsonResponse
     {
         $configs = GameConfig::with(['gameType:id,name,code', 'payoutRules.payoutRule'])
-            ->select('id', 'name', 'device_ip', 'game_type_id', 'andar_bahar_game_count', 'is_default', 'is_active', 'updated_at')
             ->get()
-            ->map(function ($cfg) {
-                return [
-                    'id'           => $cfg->id,
-                    'name'         => $cfg->name,
-                    'game_type'    => $cfg->gameType?->name,
-                    'game_code'    => $cfg->gameType?->code,
-                    'device_ip'    => $cfg->device_ip,
-                    'andar_bahar_game_count' => $cfg->andar_bahar_game_count,
-                    'is_default'   => (bool)$cfg->is_default,
-                    'is_active'    => (bool)$cfg->is_active,
-                    'payout_rules' => $cfg->payoutRules->map(fn($r) => [
-                        'payout_id'         => $r->payout_id,
-                        'bet_name'          => $r->payoutRule?->bet_name,
-                        'bet_position'      => $r->payoutRule?->bet_position,
-                        'payout_multiplier' => $r->payout_multiplier ?? $r->payoutRule?->payout_multiplier,
-                        'is_active'         => (bool)$r->is_active,
-                    ])->values(),
-                    'updated_at'   => $cfg->updated_at?->toIso8601String(),
-                ];
-            });
+            ->map(fn (GameConfig $cfg) => $cfg->toApiArray());
 
         return response()->json([
             'success' => true,
             'count'   => $configs->count(),
             'data'    => $configs,
+        ]);
+    }
+
+    /**
+     * Get a single game configuration with all attributes and effective payout rules.
+     * GET /api/v1/game-configs/{id}
+     */
+    public function show(Request $request, $id): JsonResponse
+    {
+        $config = GameConfig::with(['gameType:id,name,code', 'payoutRules.payoutRule'])->find($id);
+
+        if (!$config) {
+            return $this->configNotFoundResponse($id);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data'    => $config->toApiArray(),
         ]);
     }
 

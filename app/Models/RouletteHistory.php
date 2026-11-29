@@ -11,8 +11,10 @@ class RouletteHistory extends Model
 
     protected $fillable = [
         'table_id',
+        'game_config_id',
         'game_no',
         'tab_id',
+        'resolved_tab_id',
         'winning_number',
         'winning_colour',
         'roulette_type',
@@ -26,14 +28,16 @@ class RouletteHistory extends Model
     ];
 
     protected $casts = [
-        'winning_number' => 'integer',
-        'bet_position'   => 'array',
-        'bet_numbers'    => 'array',
-        'round_bets'     => 'array',
-        'bet_amount'     => 'decimal:2',
-        'win_amount'     => 'decimal:2',
-        'current_credit' => 'decimal:2',
-        'date_time'      => 'datetime',
+        'game_config_id'  => 'integer',
+        'resolved_tab_id' => 'integer',
+        'winning_number'  => 'integer',
+        'bet_position'    => 'array',
+        'bet_numbers'     => 'array',
+        'round_bets'      => 'array',
+        'bet_amount'      => 'decimal:2',
+        'win_amount'      => 'decimal:2',
+        'current_credit'  => 'decimal:2',
+        'date_time'       => 'datetime',
     ];
 
     public function gameTable()
@@ -41,8 +45,18 @@ class RouletteHistory extends Model
         return $this->belongsTo(GameTable::class, 'table_id');
     }
 
+    public function gameConfig()
+    {
+        return $this->belongsTo(GameConfig::class, 'game_config_id');
+    }
+
     public function tab()
     {
         return $this->belongsTo(Tab::class, 'tab_id', 'tab_number');
+    }
+
+    public function resolvedTab()
+    {
+        return $this->belongsTo(Tab::class, 'resolved_tab_id');
     }
 }

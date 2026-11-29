@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\GameConfig;
 use App\Models\PayoutRule;
 use App\Models\RouletteHistory;
 use App\Models\Tab;
@@ -486,11 +487,32 @@ class RouletteEngine
                     $currentCredit = (float) $result['current_balance'];
                 }
 
+                $resolvedConfigId = null;
+                if ($tableId !== null) {
+                    $cfg = GameConfig::with('gameType')->find($tableId);
+                    if ($cfg && in_array(strtoupper((string) ($cfg->gameType?->code ?? '')), ['ROL', 'ROU'], true)) {
+                        $resolvedConfigId = $cfg->id;
+                    }
+                }
+                if ($resolvedConfigId === null && $tab) {
+                    $resolvedConfigId = $tab->gameConfigs()
+                        ->whereHas('gameType', fn ($q) => $q->whereIn('code', ['ROL', 'ROU']))
+                        ->value('game_configs.id');
+                    if ($resolvedConfigId === null && $tab->game_config_id) {
+                        $primary = GameConfig::with('gameType')->find($tab->game_config_id);
+                        if ($primary && in_array(strtoupper((string) ($primary->gameType?->code ?? '')), ['ROL', 'ROU'], true)) {
+                            $resolvedConfigId = $primary->id;
+                        }
+                    }
+                }
+
                 $record = RouletteHistory::create([
-                    'table_id'       => $tableId ?? ($tab ? $tab->id : 1),
-                    'game_no'        => $gameNo,
-                    'tab_id'         => (string)$tabIdentifier,
-                    'winning_number' => $winningNumber,
+                    'table_id'        => $tableId ?? ($tab ? $tab->id : 1),
+                    'game_config_id'  => $resolvedConfigId,
+                    'game_no'         => $gameNo,
+                    'tab_id'          => (string)$tabIdentifier,
+                    'resolved_tab_id' => $tab?->id,
+                    'winning_number'  => $winningNumber,
                     'winning_colour' => $winningColour,
                     'roulette_type'  => 'European',
                     'bet_position'   => $evaluatedBets,

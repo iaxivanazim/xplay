@@ -4,13 +4,17 @@ namespace Tests\Feature;
 
 use App\Models\AndarbaharHistory;
 use App\Models\BaccaratHistory;
+use App\Models\GameConfig;
 use App\Models\GameTable;
 use App\Models\GameType;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\RouletteHistory;
+use App\Models\Tab;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class GameHistoryModuleTest extends TestCase
@@ -18,7 +22,7 @@ class GameHistoryModuleTest extends TestCase
     use DatabaseTransactions;
 
     protected User $user;
-    protected GameTable $tab1;
+    protected Tab $tab1;
 
     protected function setUp(): void
     {
@@ -31,11 +35,12 @@ class GameHistoryModuleTest extends TestCase
         $this->user = User::where('username', 'admin')->first() ?? User::factory()->create(['role_id' => $adminRole->id]);
         $this->user->update(['role_id' => $adminRole->id]);
 
-        $this->tab1 = GameTable::firstOrCreate(['id' => 1], [
-            'tab_number' => 1,
-            'table_name' => 'Amatic-1',
-            'status'     => 1,
-            'float'      => 0,
+        $defaultGameType = GameType::firstOrCreate(['code' => 'ROL'], ['name' => 'Roulette', 'status' => 1]);
+        $this->tab1 = Tab::firstOrCreate(['tab_number' => 1], [
+            'table_name'   => 'Amatic-1',
+            'game_type_id' => $defaultGameType->id,
+            'status'       => 1,
+            'float'        => 0,
         ]);
     }
 
@@ -328,5 +333,198 @@ class GameHistoryModuleTest extends TestCase
         ]);
         $badTableResp->assertStatus(422);
         $badTableResp->assertJsonPath('success', false);
+    }
+
+    public function test_api_stores_andarbahar_history_with_station_game_config_id_and_binds_tab(): void
+    {
+        $abType = GameType::firstOrCreate(['code' => 'AB'], ['name' => 'Andar Bahar', 'status' => 1]);
+        $tab2   = Tab::firstOrCreate(['tab_number' => 2], [
+            'table_name'   => 'Amatic-2',
+            'game_type_id' => $abType->id,
+            'status'       => 1,
+            'float'        => 0,
+        ]);
+
+        // Ensure we test with a GameConfig ID that does not exist in tabs (e.g., station config #3 vs 2 tabs)
+        $abConfig = GameConfig::where('game_type_id', $abType->id)
+            ->whereNotIn('id', Tab::pluck('id'))
+            ->first();
+
+        if (!$abConfig) {
+            $abConfig = GameConfig::create([
+                'game_type_id'           => $abType->id,
+                'name'                   => 'AndarBahar Station Only',
+                'min_bet'                => 100,
+                'max_bet'                => 50000,
+                'andar_bahar_game_count' => 0,
+                'is_active'              => 1,
+            ]);
+            // Guarantee $abConfig->id is not shadowed by any existing Tab id
+            while (Tab::where('id', $abConfig->id)->exists()) {
+                $abConfig = GameConfig::create([
+                    'game_type_id'           => $abType->id,
+                    'name'                   => 'AndarBahar Station ' . uniqid(),
+                    'min_bet'                => 100,
+                    'max_bet'                => 50000,
+                    'andar_bahar_game_count' => 0,
+                    'is_active'              => 1,
+                ]);
+            }
+        }
+
+        $payload = [
+            'table_id'       => $abConfig->id,
+            'game_no'        => 'AB-20261126-0001',
+            'tab_id'         => (string) $tab2->tab_number,
+            'joker_card'     => 'Ts',
+            'andar_cards'    => ['9h', 'Ad', 'Kc', 'Kh', '7s'],
+            'bahar_cards'    => ['8s', '2h', '6s', '3s', '2s', 'Td'],
+            'winner'         => 'bahar',
+            'side_win'       => [],
+            'bet_position'   => ['andar' => 200, 'bahar' => 200],
+            'bet_amount'     => 400,
+            'win_amount'     => 0,
+            'current_credit' => 156600,
+            'date_time'      => '2026-11-26 15:09:11',
+        ];
+
+        $response = $this->postJson('/api/v1/history/andarbahar', $payload);
+        $response->assertStatus(201);
+        $response->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('andarbahar_history', [
+            'game_no'         => 'AB-20261126-0001',
+            'table_id'        => $abConfig->id,
+            'game_config_id'  => $abConfig->id,
+            'tab_id'          => (string) $tab2->tab_number,
+            'resolved_tab_id' => $tab2->id,
+            'winner'          => 'bahar',
+        ]);
+
+        // Station config lookup via byTable works with GameConfig.id
+        $byStationResp = $this->getJson("/api/v1/history/andarbahar/table/{$abConfig->id}");
+        $byStationResp->assertStatus(200);
+        $byStationResp->assertJsonFragment(['game_no' => 'AB-20261126-0001']);
+
+        // Tab lookup via byTab resolves cleanly
+        $byTabResp = $this->getJson("/api/v1/history/andarbahar/tab/{$tab2->tab_number}");
+        $byTabResp->assertStatus(200);
+        $byTabResp->assertJsonFragment(['game_no' => 'AB-20261126-0001']);
+    }
+
+    public function test_api_rejects_mismatched_game_config_table_id(): void
+    {
+        $abType = GameType::firstOrCreate(['code' => 'AB'], ['name' => 'Andar Bahar', 'status' => 1]);
+        $tab2   = Tab::firstOrCreate(['tab_number' => 2], [
+            'table_name'   => 'Amatic-2',
+            'game_type_id' => $abType->id,
+            'status'       => 1,
+            'float'        => 0,
+        ]);
+
+        $abConfig = GameConfig::where('game_type_id', $abType->id)->first() ?? GameConfig::create([
+            'game_type_id'           => $abType->id,
+            'name'                   => 'AndarBahar Mismatch Check',
+            'min_bet'                => 100,
+            'max_bet'                => 50000,
+            'andar_bahar_game_count' => 0,
+            'is_active'              => 1,
+        ]);
+
+        $resp = $this->postJson('/api/v1/history/baccarat', [
+            'table_id'   => $abConfig->id,
+            'tab_id'     => (string) $tab2->tab_number,
+            'game_no'    => 'BAC-MISMATCH-01',
+            'bet_amount' => 100,
+        ]);
+
+        $resp->assertStatus(422);
+        $resp->assertJsonPath('success', false);
+        $resp->assertJsonStructure(['errors' => ['table_id']]);
+    }
+
+    public function test_web_history_tab_filter_does_not_cross_leak_other_tabs_on_shared_station(): void
+    {
+        $rolType = GameType::firstOrCreate(['code' => 'ROL'], ['name' => 'Roulette', 'status' => 1]);
+        $tab2    = Tab::firstOrCreate(['tab_number' => 2], [
+            'table_name'   => 'Amatic-2',
+            'game_type_id' => $rolType->id,
+            'status'       => 1,
+            'float'        => 0,
+        ]);
+
+        $rolConfig = GameConfig::where('game_type_id', $rolType->id)->first() ?? GameConfig::create([
+            'game_type_id' => $rolType->id,
+            'name'         => 'Roulette Shared Station',
+            'min_bet'      => 10,
+            'max_bet'      => 5000,
+            'is_active'    => 1,
+        ]);
+
+        $postResp = $this->postJson('/api/v1/history/roulette', [
+            'table_id'       => $rolConfig->id,
+            'tab_id'         => (string) $tab2->tab_number,
+            'game_no'        => 'ROU-TAB2-ONLY',
+            'winning_number' => 17,
+            'bet_amount'     => 50,
+            'win_amount'     => 0,
+        ]);
+        $postResp->assertStatus(201);
+
+        // Filtering Web UI by Tab 1 must NOT leak Tab 2's round even if $rolConfig->id === $this->tab1->id
+        $tab1Web = $this->actingAs($this->user)->get(route('history.index', [
+            'game'     => 'ROL',
+            'table_id' => $this->tab1->id,
+        ]));
+        $tab1Web->assertStatus(200);
+        $tab1Web->assertDontSee('ROU-TAB2-ONLY');
+
+        // Filtering Web UI by Tab 2 shows the round
+        $tab2Web = $this->actingAs($this->user)->get(route('history.index', [
+            'game'     => 'ROL',
+            'table_id' => $tab2->id,
+        ]));
+        $tab2Web->assertStatus(200);
+        $tab2Web->assertSee('ROU-TAB2-ONLY');
+    }
+
+    public function test_history_tables_tightly_bind_game_configs_and_tabs(): void
+    {
+        foreach (['baccarat_history', 'andarbahar_history', 'roulette_history'] as $tableName) {
+            $this->assertTrue(
+                Schema::hasColumns($tableName, ['table_id', 'game_config_id', 'tab_id', 'resolved_tab_id']),
+                "Missing expected binding columns on {$tableName}"
+            );
+        }
+
+        $driver = DB::getDriverName();
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $database = DB::getDatabaseName();
+
+            foreach (['baccarat_history', 'andarbahar_history'] as $historyTable) {
+                $badFks = DB::select(
+                    'SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
+                     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?
+                       AND REFERENCED_TABLE_NAME IN (?, ?)',
+                    [$database, $historyTable, 'table_id', 'tabs', 'game_tables']
+                );
+                $this->assertCount(0, $badFks, "{$historyTable}.table_id must not hold a FK to tabs or game_tables");
+            }
+
+            foreach (['baccarat_history', 'andarbahar_history', 'roulette_history'] as $historyTable) {
+                $cfgFks = DB::select(
+                    'SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
+                     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ? AND REFERENCED_TABLE_NAME = ?',
+                    [$database, $historyTable, 'game_config_id', 'game_configs']
+                );
+                $tabFks = DB::select(
+                    'SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
+                     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ? AND REFERENCED_TABLE_NAME = ?',
+                    [$database, $historyTable, 'resolved_tab_id', 'tabs']
+                );
+                $this->assertNotEmpty($cfgFks, "{$historyTable}.game_config_id must FK to game_configs");
+                $this->assertNotEmpty($tabFks, "{$historyTable}.resolved_tab_id must FK to tabs");
+            }
+        }
     }
 }

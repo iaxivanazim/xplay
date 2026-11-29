@@ -96,7 +96,7 @@ class GameConfigController extends Controller
 
     public function destroy(GameConfig $gameConfig)
     {
-        if ($gameConfig->tabs()->count() > 0) {
+        if ($gameConfig->tabs()->count() > 0 || $gameConfig->primaryTabs()->count() > 0) {
             return redirect()->route('game_configs.index')
                 ->with('error', "Cannot delete configuration '{$gameConfig->name}' because it is assigned to active tabs.");
         }
@@ -127,9 +127,27 @@ class GameConfigController extends Controller
             ->with('success', "Configuration '{$gameConfig->name}' {$statusStr}.");
     }
 
-    public function getPayoutRules($gameTypeId)
+    public function getPayoutRules(Request $request, $gameTypeId)
     {
         $rules = PayoutRule::where('game_type_id', $gameTypeId)->get();
+
+        if ($request->has('baccarat_6_commission') || $request->has('commission_mode')) {
+            $mode = $request->has('baccarat_6_commission')
+                ? $request->boolean('baccarat_6_commission')
+                : $request->boolean('commission_mode');
+
+            $previewConfig = new GameConfig([
+                'game_type_id'          => (int) $gameTypeId,
+                'baccarat_6_commission' => $mode,
+            ]);
+            $previewConfig->setRelation('gameType', GameType::find($gameTypeId));
+
+            $rules = $rules->map(function ($rule) use ($previewConfig) {
+                $rule->payout_multiplier = $previewConfig->resolvePayoutMultiplier($rule, $rule->payout_multiplier);
+                return $rule;
+            });
+        }
+
         return response()->json($rules);
     }
 
@@ -204,11 +222,22 @@ class GameConfigController extends Controller
 
     private function syncPayoutRules(GameConfig $config, Request $request): void
     {
+        $config->loadMissing('gameType');
         $allRules = PayoutRule::where('game_type_id', $config->game_type_id)->get();
         $activeRules = $request->input('payout_rules', []);
         $multipliers = $request->input('payout_multipliers', []);
+        $existingRules = $config->payoutRules()->get()->keyBy('payout_id');
+        $isBaccarat = strtoupper((string) ($config->gameType?->code ?? '')) === 'BAC';
 
         foreach ($allRules as $rule) {
+            $position = strtoupper(trim((string) ($rule->bet_position ?? '')));
+            $existing = $existingRules->get($rule->payout_id);
+
+            // Preserve DB payout_multiplier for Baccarat B/B6; Commission Mode resolves display/API values dynamically
+            $multiplier = ($isBaccarat && in_array($position, ['B', 'B6'], true))
+                ? ($existing?->payout_multiplier ?? $rule->payout_multiplier)
+                : ($multipliers[$rule->payout_id] ?? $rule->payout_multiplier);
+
             GameConfigPayoutRule::updateOrCreate(
                 [
                     'game_config_id' => $config->id,
@@ -216,7 +245,7 @@ class GameConfigController extends Controller
                 ],
                 [
                     'is_active'         => isset($activeRules[$rule->payout_id]) ? 1 : 0,
-                    'payout_multiplier' => $multipliers[$rule->payout_id] ?? $rule->payout_multiplier,
+                    'payout_multiplier' => $multiplier,
                 ]
             );
         }

@@ -29,6 +29,18 @@ class GameTable extends Model
         return $this->belongsTo(GameType::class);
     }
 
+    public function gameConfig()
+    {
+        return $this->belongsTo(GameConfig::class, 'game_config_id');
+    }
+
+    public function gameConfigs()
+    {
+        return $this->belongsToMany(GameConfig::class, 'tab_game_configs', 'tab_id', 'game_config_id')
+            ->withPivot('is_active', 'assigned_by', 'assigned_at')
+            ->withTimestamps();
+    }
+
     public function config()
     {
         return $this->hasOne(GameTableConfig::class, 'table_id')->with('preset');

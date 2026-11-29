@@ -328,12 +328,203 @@
 
 @push('scripts')
 <script>
+const historyModalConfig = {
+  game: @json($normalizedGame),
+  tableId: @json(request('table_id', request('tab', request('tab_id')))),
+  date: @json(request('date')),
+  winner: @json(request('winner')),
+  initialGameNo: @json($records['game_no'] ?? null),
+  initialRows: @json($records['data'] ?? []),
+  allGameNos: @json($records['all_game_nos'] ?? []),
+};
+
+const modalNavState = {
+  game: historyModalConfig.game,
+  gameNo: historyModalConfig.initialGameNo,
+  rows: Array.isArray(historyModalConfig.initialRows) ? historyModalConfig.initialRows : [],
+  allGameNos: Array.isArray(historyModalConfig.allGameNos) ? historyModalConfig.allGameNos : [],
+  gameIdx: -1,
+  rowIdx: 0,
+  isLoading: false,
+  showPurpleDots: true,
+};
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getModalNavInfo() {
+  const hasPrevRow = modalNavState.rowIdx >= 0 && (modalNavState.rowIdx + 1) < modalNavState.rows.length;
+  const canFetchOtherGames = Boolean(historyModalConfig.tableId);
+  const hasPrevGame = canFetchOtherGames && modalNavState.gameIdx >= 0 && (modalNavState.gameIdx + 1) < modalNavState.allGameNos.length;
+  const hasNextRow = modalNavState.rowIdx > 0;
+  const hasNextGame = canFetchOtherGames && modalNavState.gameIdx > 0;
+
+  const totalGames = modalNavState.allGameNos.length || (modalNavState.rows.length ? 1 : 0);
+  const currentGamePos = modalNavState.gameIdx >= 0 ? modalNavState.gameIdx + 1 : 1;
+  const label = modalNavState.rows.length > 1
+    ? `${currentGamePos} / ${totalGames} (Record ${modalNavState.rowIdx + 1}/${modalNavState.rows.length})`
+    : `${currentGamePos} / ${totalGames}`;
+
+  return {
+    hasPrev: hasPrevRow || hasPrevGame,
+    hasNext: hasNextRow || hasNextGame,
+    label,
+  };
+}
+
+function renderModalNavBar(d) {
+  const nav = getModalNavInfo();
+  const prevDisabled = (!nav.hasPrev || modalNavState.isLoading) ? 'disabled' : '';
+  const nextDisabled = (!nav.hasNext || modalNavState.isLoading) ? 'disabled' : '';
+  const gameNo = escapeHtml(d?.game_no || modalNavState.gameNo || '');
+
+  return `
+    <div class="r-modal-nav d-flex align-items-center justify-content-between p-2 mb-3 rounded bg-dark border border-secondary">
+      <button type="button"
+              id="btnModalPrevResult"
+              class="btn btn-outline-warning btn-sm px-3"
+              onclick="navigateModalResult('prev')"
+              ${prevDisabled}
+              title="Previous Result"
+              aria-label="Previous result">
+        <i class="bi bi-chevron-left me-1"></i> Previous
+      </button>
+
+      <div class="d-flex align-items-center gap-2 text-center small">
+        <span class="text-secondary">Result</span>
+        <span class="badge bg-warning text-dark fw-bold">${escapeHtml(nav.label)}</span>
+        ${gameNo ? `<span class="text-warning fw-bold d-none d-sm-inline">${gameNo}</span>` : ''}
+      </div>
+
+      <button type="button"
+              id="btnModalNextResult"
+              class="btn btn-outline-warning btn-sm px-3"
+              onclick="navigateModalResult('next')"
+              ${nextDisabled}
+              title="Next Result"
+              aria-label="Next result">
+        Next <i class="bi bi-chevron-right ms-1"></i>
+      </button>
+    </div>
+  `;
+}
+
+function renderCurrentModalRecord() {
+  const record = modalNavState.rows[modalNavState.rowIdx];
+  if (!record) return;
+  document.getElementById('historyModalBody').innerHTML = renderDetail(record, modalNavState.game);
+}
+
+function setModalNavButtonsLoading(loading) {
+  modalNavState.isLoading = loading;
+  const prevBtn = document.getElementById('btnModalPrevResult');
+  const nextBtn = document.getElementById('btnModalNextResult');
+  if (prevBtn) prevBtn.disabled = loading || !getModalNavInfo().hasPrev;
+  if (nextBtn) nextBtn.disabled = loading || !getModalNavInfo().hasNext;
+}
+
+function loadModalGameSession(targetGameNo, targetGameIdx, pickEdge) {
+  const params = new URLSearchParams({
+    tab_only: '1',
+    game_no: targetGameNo,
+  });
+  if (historyModalConfig.date) params.set('date', historyModalConfig.date);
+  if (historyModalConfig.winner) params.set('winner', historyModalConfig.winner);
+
+  setModalNavButtonsLoading(true);
+  document.getElementById('historyModalBody').innerHTML =
+    '<div class="text-center text-secondary py-4"><span class="spinner-border spinner-border-sm"></span></div>';
+
+  fetch(`/api/v1/history/${modalNavState.game}/table/${historyModalConfig.tableId}?${params.toString()}`)
+    .then(r => {
+      if (!r.ok) throw new Error(`HTTP error! status: ${r.status}`);
+      return r.json();
+    })
+    .then(json => {
+      const fetchedRows = Array.isArray(json.data) ? json.data : [];
+      if (!fetchedRows.length) {
+        throw new Error('No records found for this round.');
+      }
+      modalNavState.rows = fetchedRows;
+      modalNavState.gameIdx = targetGameIdx;
+      modalNavState.gameNo = targetGameNo;
+      modalNavState.rowIdx = pickEdge === 'last' ? fetchedRows.length - 1 : 0;
+      modalNavState.isLoading = false;
+      renderCurrentModalRecord();
+    })
+    .catch(err => {
+      console.error('Navigation fetch error:', err);
+      modalNavState.isLoading = false;
+      document.getElementById('historyModalBody').innerHTML =
+        `${renderModalNavBar({ game_no: targetGameNo })}<div class="alert alert-danger">Failed to load round details: ${escapeHtml(err.message)}</div>`;
+    });
+}
+
+function navigateModalResult(direction) {
+  if (modalNavState.isLoading) return;
+
+  if (direction === 'prev') {
+    if ((modalNavState.rowIdx + 1) < modalNavState.rows.length) {
+      modalNavState.rowIdx += 1;
+      renderCurrentModalRecord();
+      return;
+    }
+    const nextOlderIdx = modalNavState.gameIdx + 1;
+    if (historyModalConfig.tableId && modalNavState.gameIdx >= 0 && nextOlderIdx < modalNavState.allGameNos.length) {
+      loadModalGameSession(modalNavState.allGameNos[nextOlderIdx], nextOlderIdx, 'first');
+    }
+    return;
+  }
+
+  if (direction === 'next') {
+    if (modalNavState.rowIdx > 0) {
+      modalNavState.rowIdx -= 1;
+      renderCurrentModalRecord();
+      return;
+    }
+    const nextNewerIdx = modalNavState.gameIdx - 1;
+    if (historyModalConfig.tableId && nextNewerIdx >= 0) {
+      loadModalGameSession(modalNavState.allGameNos[nextNewerIdx], nextNewerIdx, 'last');
+    }
+  }
+}
+
+document.addEventListener('keydown', function(e) {
+  const modalEl = document.getElementById('historyModal');
+  if (!modalEl || !modalEl.classList.contains('show')) return;
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    navigateModalResult('prev');
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    navigateModalResult('next');
+  }
+});
+
 // Row click → modal detail
 document.querySelectorAll('.history-row').forEach(row => {
   row.addEventListener('click', function() {
     const id   = this.dataset.id;
     const game = '{{ $normalizedGame }}';
-    const modal = new bootstrap.Modal(document.getElementById('historyModal'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('historyModal'));
+
+    modalNavState.game = game;
+    modalNavState.rows = Array.isArray(historyModalConfig.initialRows) ? [...historyModalConfig.initialRows] : [];
+    modalNavState.gameNo = historyModalConfig.initialGameNo;
+    const foundGameIdx = modalNavState.allGameNos.indexOf(historyModalConfig.initialGameNo);
+    modalNavState.gameIdx = foundGameIdx >= 0 ? foundGameIdx : 0;
+    const foundRowIdx = modalNavState.rows.findIndex(r => Number(r.id) === Number(id));
+    modalNavState.rowIdx = foundRowIdx >= 0 ? foundRowIdx : 0;
+    modalNavState.isLoading = true;
+
     document.getElementById('historyModalBody').innerHTML =
       '<div class="text-center text-secondary py-3"><span class="spinner-border spinner-border-sm"></span></div>';
     modal.show();
@@ -343,12 +534,25 @@ document.querySelectorAll('.history-row').forEach(row => {
         return r.json();
       })
       .then(data => {
+        modalNavState.isLoading = false;
+        if (foundRowIdx >= 0) {
+          modalNavState.rows[foundRowIdx] = data;
+        } else {
+          modalNavState.rows = [data];
+          modalNavState.rowIdx = 0;
+        }
+        if (data?.game_no) {
+          modalNavState.gameNo = data.game_no;
+          const exactGameIdx = modalNavState.allGameNos.indexOf(data.game_no);
+          if (exactGameIdx >= 0) modalNavState.gameIdx = exactGameIdx;
+        }
         document.getElementById('historyModalBody').innerHTML = renderDetail(data, game);
       })
       .catch(err => {
         console.error('Fetch error:', err);
+        modalNavState.isLoading = false;
         document.getElementById('historyModalBody').innerHTML = 
-          `<div class="alert alert-danger">Failed to load round details: ${err.message}</div>`;
+          `<div class="alert alert-danger">Failed to load round details: ${escapeHtml(err.message)}</div>`;
       });
   });
 });
@@ -720,8 +924,13 @@ function renderRouletteDetail(d, fmt) {
     betsTableRows = `<tr><td colspan="8" class="text-center text-muted py-3">No individual bets recorded for this record.</td></tr>`;
   }
 
+  const dotsActiveClass = modalNavState.showPurpleDots ? 'active' : '';
+  const dotsBoardClass = modalNavState.showPurpleDots ? 'show-purple-dots' : '';
+  const dotsLabelText = modalNavState.showPurpleDots ? 'Hide Bet Dots (0-156)' : 'Show Bet Dots (0-156)';
+
   return `
     <div class="roulette-modal-view">
+      ${renderModalNavBar(d)}
       
       {{-- Outcome Ticker Bar --}}
       <div class="d-flex align-items-center justify-content-between p-2 mb-3 rounded" style="background:rgba(0,0,0,0.5); border:2px solid #eab308">
@@ -762,8 +971,8 @@ function renderRouletteDetail(d, fmt) {
       {{-- Controls Toolbar --}}
       <div class="d-flex align-items-center justify-content-between mb-2">
         <div class="d-flex align-items-center gap-2">
-          <button type="button" class="btn btn-outline-info btn-sm active" id="btnTogglePosDots" onclick="toggleRoulettePosDots()">
-            <i class="bi bi-bullseye me-1"></i><span id="lblTogglePosDots">Hide Bet Dots (0-156)</span>
+          <button type="button" class="btn btn-outline-info btn-sm ${dotsActiveClass}" id="btnTogglePosDots" onclick="toggleRoulettePosDots()">
+            <i class="bi bi-bullseye me-1"></i><span id="lblTogglePosDots">${dotsLabelText}</span>
           </button>
           <span class="badge bg-dark border border-secondary text-secondary small">Reference: 156 Physical Bet Coordinates</span>
         </div>
@@ -775,7 +984,7 @@ function renderRouletteDetail(d, fmt) {
       </div>
 
       {{-- The Felt Roulette Board matching WhatsApp Image 2026-10-21 at 6.49.23 PM.jpeg --}}
-      <div class="r-modal-felt mb-3 show-purple-dots" id="rouletteFeltBoard">
+      <div class="r-modal-felt mb-3 ${dotsBoardClass}" id="rouletteFeltBoard">
         
         {{-- Call Bets Row --}}
         <div class="d-flex justify-content-between gap-1 mb-1">
@@ -966,6 +1175,7 @@ function toggleRoulettePosDots() {
   if (board) {
     board.classList.toggle('show-purple-dots');
     const isShowing = board.classList.contains('show-purple-dots');
+    modalNavState.showPurpleDots = isShowing;
     if (lbl) lbl.textContent = isShowing ? 'Hide Bet Dots (0-156)' : 'Show Bet Dots (0-156)';
     if (btn) btn.classList.toggle('active', isShowing);
   }

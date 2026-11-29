@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Validator;
 use App\Models\BaccaratHistory;
 use App\Models\AndarbaharHistory;
 use App\Models\RouletteHistory;
+use App\Models\GameConfig;
 use App\Models\GameTable;
 use App\Models\GameType;
 
@@ -41,7 +42,7 @@ class GameHistoryController extends Controller
 
         if ($selectedGame && $tableId) {
             $req = Request::create('', 'GET', $request->all());
-            $response      = $this->byTable($req, $selectedGame, (int) $tableId);
+            $response      = $this->buildTableHistoryResponse($req, $selectedGame, (int) $tableId, true);
             $records       = $response->getData(true);
             $selectedTable = GameTable::with('gameType')->find($tableId);
         }
@@ -61,6 +62,142 @@ class GameHistoryController extends Controller
         $key = strtoupper($game);
         abort_if(!isset($this->gameMap[$key]), 404, 'Unknown game type: ' . $game);
         return $this->gameMap[$key][0];
+    }
+
+    private function expectedGameCodes(string $normalizedGame): array
+    {
+        return match ($normalizedGame) {
+            'baccarat'   => ['BAC'],
+            'andarbahar' => ['AB'],
+            'roulette'   => ['ROL', 'ROU'],
+            default      => [],
+        };
+    }
+
+    private function configMatchesGame(?GameConfig $config, string $normalizedGame): bool
+    {
+        if (!$config) {
+            return false;
+        }
+
+        $code = strtoupper((string) ($config->gameType?->code ?? ''));
+        return $code !== '' && in_array($code, $this->expectedGameCodes($normalizedGame), true);
+    }
+
+    private function resolveTabIdentifier(mixed $identifier): ?GameTable
+    {
+        $key = trim((string) ($identifier ?? ''));
+        if ($key === '') {
+            return null;
+        }
+
+        return GameTable::where('tab_number', $key)->first()
+            ?? (ctype_digit($key) ? GameTable::find((int) $key) : null)
+            ?? GameTable::where('table_name', $key)->first();
+    }
+
+    private function tabMatchStrings(GameTable $tab, ?int $fallbackId = null): array
+    {
+        $values = [
+            (string) $tab->id,
+            $tab->tab_number !== null ? (string) $tab->tab_number : null,
+            $tab->table_name !== null ? (string) $tab->table_name : null,
+            $fallbackId !== null ? (string) $fallbackId : null,
+        ];
+
+        return array_values(array_unique(array_filter($values, fn ($v) => $v !== null && $v !== '')));
+    }
+
+    private function resolveConfigForTabAndGame(?GameTable $tab, string $normalizedGame): ?GameConfig
+    {
+        $expectedCodes = $this->expectedGameCodes($normalizedGame);
+        if (empty($expectedCodes)) {
+            return null;
+        }
+
+        if ($tab) {
+            $tabConfig = $tab->gameConfigs()
+                ->with('gameType')
+                ->whereHas('gameType', fn ($q) => $q->whereIn('code', $expectedCodes))
+                ->first();
+            if ($tabConfig) {
+                return $tabConfig;
+            }
+
+            if ($tab->game_config_id) {
+                $primary = GameConfig::with('gameType')->find($tab->game_config_id);
+                if ($this->configMatchesGame($primary, $normalizedGame)) {
+                    return $primary;
+                }
+            }
+        }
+
+        return GameConfig::with('gameType')
+            ->whereHas('gameType', fn ($q) => $q->whereIn('code', $expectedCodes))
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function resolveHistoryIdentifiers(array $data, string $normalizedGame): array
+    {
+        $tabFromPayload = $this->resolveTabIdentifier($data['tab_id'] ?? null);
+        $resolvedConfig = null;
+        $resolvedTab    = null;
+
+        if (!empty($data['table_id'])) {
+            if (!is_numeric($data['table_id'])) {
+                return ['error' => ['table_id' => ['The specified table_id must be a valid integer ID.']]];
+            }
+
+            $tableId      = (int) $data['table_id'];
+            $configById   = GameConfig::with('gameType')->find($tableId);
+            $tabByTableId = GameTable::find($tableId);
+
+            if ($this->configMatchesGame($configById, $normalizedGame)) {
+                $resolvedConfig = $configById;
+                $resolvedTab    = $tabFromPayload ?? $tabByTableId;
+                if (empty($data['tab_id']) && $resolvedTab) {
+                    $data['tab_id'] = (string) ($resolvedTab->tab_number ?? $resolvedTab->id);
+                }
+            } elseif ($tabByTableId && (!$tabFromPayload || $tabFromPayload->id === $tabByTableId->id)) {
+                // Backward compatibility when a caller passes Tab.id as table_id
+                $resolvedTab    = $tabFromPayload ?? $tabByTableId;
+                $resolvedConfig = $this->resolveConfigForTabAndGame($resolvedTab, $normalizedGame);
+                if (empty($data['tab_id'])) {
+                    $data['tab_id'] = (string) ($resolvedTab->tab_number ?? $resolvedTab->id);
+                }
+            } elseif ($configById) {
+                $configGameName = $configById->gameType?->name ?? 'another game';
+                return [
+                    'error' => [
+                        'table_id' => [
+                            "GameConfig #{$configById->id} ({$configById->name}) belongs to {$configGameName}, not {$normalizedGame}.",
+                        ],
+                    ],
+                ];
+            } else {
+                return ['error' => ['table_id' => ['The specified table_id does not exist in game configs or tabs.']]];
+            }
+
+            $data['table_id'] = $tableId;
+        } elseif ($tabFromPayload) {
+            $resolvedTab    = $tabFromPayload;
+            $resolvedConfig = $this->resolveConfigForTabAndGame($resolvedTab, $normalizedGame);
+            $data['table_id'] = $resolvedConfig?->id ?? $resolvedTab->id;
+        } else {
+            $resolvedConfig = $this->resolveConfigForTabAndGame(null, $normalizedGame);
+            $fallbackTab    = GameTable::query()->orderBy('id')->first();
+            if (!$resolvedConfig && !$fallbackTab) {
+                return ['error' => ['table_id' => ['No active game configs or tabs exist to associate this history record with.']]];
+            }
+            $resolvedTab      = $fallbackTab;
+            $data['table_id'] = $resolvedConfig?->id ?? $fallbackTab->id;
+        }
+
+        $data['game_config_id']  = $resolvedConfig?->id;
+        $data['resolved_tab_id'] = $resolvedTab?->id;
+
+        return ['data' => $data];
     }
 
     public function store(Request $request, string $game)
@@ -122,43 +259,16 @@ class GameHistoryController extends Controller
             $data['game_no'] = $data['round_no'] ?? (strtoupper(substr($game, 0, 3)) . '-' . time());
         }
 
-        // Bidirectional table_id and tab_id resolution
-        if (!empty($data['table_id'])) {
-            if (!is_numeric($data['table_id']) || !GameTable::where('id', (int)$data['table_id'])->exists()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Validation failed',
-                    'errors'  => ['table_id' => ['The specified table_id does not exist in tabs.']],
-                ], 422);
-            }
-            $data['table_id'] = (int) $data['table_id'];
-            if (empty($data['tab_id'])) {
-                $tab = GameTable::find($data['table_id']);
-                if ($tab) {
-                    $data['tab_id'] = (string)($tab->tab_number ?? $tab->id);
-                }
-            }
-        } elseif (!empty($data['tab_id'])) {
-            $tab = GameTable::where('tab_number', $data['tab_id'])
-                ->orWhere('id', $data['tab_id'])
-                ->orWhere('table_name', $data['tab_id'])
-                ->first();
-            if ($tab) {
-                $data['table_id'] = $tab->id;
-            }
+        // Resolve station GameConfig and Tab tightly while remaining backward-compatible with Tab.id callers
+        $resolution = $this->resolveHistoryIdentifiers($data, $normalizedGame);
+        if (isset($resolution['error'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed',
+                'errors'  => $resolution['error'],
+            ], 422);
         }
-
-        if (empty($data['table_id'])) {
-            $fallbackTabId = GameTable::query()->orderBy('id')->value('id');
-            if (!$fallbackTabId) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Validation failed',
-                    'errors'  => ['table_id' => ['No active tabs exist to associate this history record with.']],
-                ], 422);
-            }
-            $data['table_id'] = $fallbackTabId;
-        }
+        $data = $resolution['data'];
 
         // Normalize winner string
         if (isset($data['winner']) && is_string($data['winner'])) {
@@ -267,17 +377,49 @@ class GameHistoryController extends Controller
 
     public function byTable(Request $request, string $game, int $id)
     {
-        $model = $this->resolveModel($game);
-        $tab   = GameTable::find($id);
+        return $this->buildTableHistoryResponse($request, $game, $id, $request->boolean('tab_only'));
+    }
+
+    private function applyTabScope($query, ?GameTable $tab, int $fallbackId): void
+    {
+        $query->where(function ($sub) use ($tab, $fallbackId) {
+            if ($tab) {
+                $sub->where('resolved_tab_id', $tab->id);
+                $tabStrings = $this->tabMatchStrings($tab, $fallbackId);
+                if (!empty($tabStrings)) {
+                    $sub->orWhereIn('tab_id', $tabStrings);
+                }
+            } else {
+                $sub->where('tab_id', (string) $fallbackId);
+            }
+
+            $sub->orWhere(function ($legacy) use ($fallbackId) {
+                $legacy->where('table_id', $fallbackId)
+                    ->where(function ($emptyTab) {
+                        $emptyTab->whereNull('tab_id')->orWhere('tab_id', '');
+                    });
+            });
+        });
+    }
+
+    private function buildTableHistoryResponse(Request $request, string $game, int $id, bool $tabOnly = false)
+    {
+        $model          = $this->resolveModel($game);
+        $normalizedGame = $this->gameMap[strtoupper($game)][2];
+        $tab            = GameTable::find($id);
+        $configById     = !$tabOnly ? GameConfig::with('gameType')->find($id) : null;
+        $matchesConfig  = $this->configMatchesGame($configById, $normalizedGame);
 
         $gameNo = $request->input('game_no');
-        
+
         $applyWinnerFilter = function ($q) use ($request, $model) {
-            if (!$request->winner) return;
+            if (!$request->winner) {
+                return;
+            }
             if ($model === RouletteHistory::class) {
                 $w = strtolower($request->winner);
                 if (is_numeric($w)) {
-                    $q->where('winning_number', (int)$w);
+                    $q->where('winning_number', (int) $w);
                 } else {
                     $q->where('winning_colour', $w);
                 }
@@ -294,63 +436,45 @@ class GameHistoryController extends Controller
             }
         };
 
-        $applyTabScope = function ($q) use ($id, $tab) {
-            $q->where(function ($sub) use ($id, $tab) {
-                $sub->where('table_id', $id);
-                if ($tab) {
-                    $sub->orWhere('tab_id', (string)$id);
-                    if ($tab->tab_number) {
-                        $sub->orWhere('tab_id', (string)$tab->tab_number);
-                    }
-                    if ($tab->table_name) {
-                        $sub->orWhere('tab_id', (string)$tab->table_name);
-                    }
-                }
-            });
-        };
+        $applyCommonFilters = function ($q) use ($request, $id, $tab, $matchesConfig, $applyWinnerFilter) {
+            if ($matchesConfig) {
+                $q->where(function ($sub) use ($id) {
+                    $sub->where('game_config_id', $id)->orWhere('table_id', $id);
+                });
+            } else {
+                $this->applyTabScope($q, $tab, $id);
+            }
 
-        // If no game_no, get the latest one from the table that matches filters
-        if (!$gameNo) {
-            $latestQuery = $model::query();
-            $applyTabScope($latestQuery);
             if ($request->tab_id) {
-                $latestQuery->where('tab_id', $request->tab_id);
+                $q->where('tab_id', $request->tab_id);
             }
             if ($request->date) {
-                $latestQuery->whereDate('date_time', $request->date);
+                $q->whereDate('date_time', $request->date);
             }
-            $applyWinnerFilter($latestQuery);
-            $latest = $latestQuery->orderBy('date_time', 'desc')->first();
+            $applyWinnerFilter($q);
+        };
+
+        // If no game_no, get the latest one from the target that matches filters
+        if (!$gameNo) {
+            $latestQuery = $model::query();
+            $applyCommonFilters($latestQuery);
+            $latest = $latestQuery->orderBy('date_time', 'desc')->orderBy('id', 'desc')->first();
             $gameNo = $latest ? $latest->game_no : null;
         }
 
         $query = $model::query();
-        $applyTabScope($query);
+        $applyCommonFilters($query);
         if ($gameNo) {
             $query->where('game_no', $gameNo);
         }
-        if ($request->tab_id) {
-            $query->where('tab_id', $request->tab_id);
-        }
-        if ($request->date) {
-            $query->whereDate('date_time', $request->date);
-        }
-        $applyWinnerFilter($query);
-        $data = $query->orderBy('date_time', 'desc')->get();
+        $data = $query->orderBy('date_time', 'desc')->orderBy('id', 'desc')->get();
 
         // Get navigation list (distinct game_nos ordered by time) that match filters
         $gameNosQuery = $model::query();
-        $applyTabScope($gameNosQuery);
-        if ($request->tab_id) {
-            $gameNosQuery->where('tab_id', $request->tab_id);
-        }
-        if ($request->date) {
-            $gameNosQuery->whereDate('date_time', $request->date);
-        }
-        $applyWinnerFilter($gameNosQuery);
+        $applyCommonFilters($gameNosQuery);
         $gameNos = $gameNosQuery->select('game_no')
             ->groupBy('game_no')
-            ->orderByRaw('MAX(date_time) DESC')
+            ->orderByRaw('MAX(date_time) DESC, MAX(id) DESC')
             ->pluck('game_no')
             ->toArray();
 
@@ -363,35 +487,42 @@ class GameHistoryController extends Controller
             'data'         => $data,
             'current_page' => $currentIndex !== false ? $currentIndex + 1 : 1,
             'last_page'    => count($gameNos),
-            'total'        => count($gameNos), // Total number of games
+            'total'        => count($gameNos),
             'from'         => $currentIndex !== false ? $currentIndex + 1 : 0,
             'to'           => $currentIndex !== false ? $currentIndex + 1 : 0,
             'per_page'     => 1,
             'game_no'      => $gameNo,
             'prev_game_no' => $prevGameNo,
             'next_game_no' => $nextGameNo,
-            'all_game_nos' => $gameNos
+            'all_game_nos' => $gameNos,
         ]);
     }
 
     public function byTab(Request $request, string $game, string $tabId)
     {
         $model = $this->resolveModel($game);
-        $tab   = GameTable::where('tab_number', $tabId)
-            ->orWhere('id', $tabId)
-            ->orWhere('table_name', $tabId)
-            ->first();
+        $tab   = $this->resolveTabIdentifier($tabId);
 
         $data = $model::where(function ($q) use ($tabId, $tab) {
                 $q->where('tab_id', $tabId);
                 if ($tab) {
-                    $q->orWhere('table_id', $tab->id)
-                      ->orWhere('tab_id', (string)$tab->tab_number)
-                      ->orWhere('tab_id', (string)$tab->table_name);
+                    $q->orWhere('resolved_tab_id', $tab->id);
+                    $tabStrings = $this->tabMatchStrings($tab, $tab->id);
+                    if (!empty($tabStrings)) {
+                        $q->orWhereIn('tab_id', $tabStrings);
+                    }
+                    $q->orWhere(function ($legacy) use ($tab) {
+                        $legacy->where('table_id', $tab->id)
+                            ->where(function ($emptyTab) {
+                                $emptyTab->whereNull('tab_id')->orWhere('tab_id', '');
+                            });
+                    });
                 }
             })
-            ->when($request->table_id, fn($q) => $q->where('table_id', $request->table_id))
+            ->when($request->table_id, fn ($q) => $q->where('table_id', $request->table_id))
+            ->when($request->game_config_id, fn ($q) => $q->where('game_config_id', $request->game_config_id))
             ->orderBy('date_time', 'desc')
+            ->orderBy('id', 'desc')
             ->paginate($request->per_page ?? 50);
 
         return response()->json($data);

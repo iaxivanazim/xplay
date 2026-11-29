@@ -114,7 +114,7 @@
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label class="form-label text-secondary small">Commission Mode</label>
-                                    <select name="baccarat_6_commission" class="form-select bg-black text-white border-secondary">
+                                    <select name="baccarat_6_commission" id="baccarat_6_commission" class="form-select bg-black text-white border-secondary">
                                         <option value="0" {{ old('baccarat_6_commission') == '0' ? 'selected' : '' }}>Standard Commission (5% on Banker)</option>
                                         <option value="1" {{ old('baccarat_6_commission') == '1' ? 'selected' : '' }}>No Commission (Super 6 / Banker 6 pays 50%)</option>
                                     </select>
@@ -274,6 +274,7 @@
                             let html = '<div class="row g-2">';
                             rules.forEach(r => {
                                 const mult = r.payout_multiplier !== null ? r.payout_multiplier : '';
+                                const betPos = String(r.bet_position || '').toUpperCase();
                                 html += `
                                 <div class="col-md-6">
                                     <div class="d-flex align-items-center justify-content-between p-2 rounded" style="background:#161f28; border:1px solid #233547;">
@@ -284,7 +285,7 @@
                                             </label>
                                         </div>
                                         <div class="input-group input-group-sm" style="width: 90px;">
-                                            <input type="number" step="0.001" name="payout_multipliers[${r.payout_id}]" class="form-control bg-black text-warning border-secondary text-end px-1" value="${mult}">
+                                            <input type="number" step="0.001" name="payout_multipliers[${r.payout_id}]" data-bet-position="${betPos}" class="form-control bg-black text-warning border-secondary text-end px-1" value="${mult}">
                                             <span class="input-group-text bg-dark text-secondary border-secondary px-1">x</span>
                                         </div>
                                     </div>
@@ -292,6 +293,9 @@
                             });
                             html += '</div>';
                             payoutContainer.innerHTML = html;
+                            if (typeof window.syncBaccaratCommissionRules === 'function') {
+                                window.syncBaccaratCommissionRules();
+                            }
                         })
                         .catch(err => {
                             payoutContainer.innerHTML = '<div class="text-danger small">Error loading rules.</div>';
@@ -308,5 +312,6 @@
             }
         });
     </script>
+    @include('game_configs.partials.baccarat_commission_script')
     @endpush
 </x-app-layout>

@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\GameDayController;
+use App\Http\Controllers\GameConfigController;
 use App\Http\Controllers\GameTableController;
 use App\Http\Controllers\PayoutRuleController;
 use App\Http\Controllers\GameTypeController;
@@ -62,9 +63,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/payout-rules/rule/{id}',      [PayoutRuleController::class, 'apiShow'])->whereNumber('id');
 
     // API route for fetching payout rules by game type (used in form JS)
-    Route::get('/payout-rules/{gameTypeId}', function ($gameTypeId) {
-        return PayoutRule::where('game_type_id', $gameTypeId)->get();
-    });
+    Route::get('/payout-rules/{gameTypeId}', [GameConfigController::class, 'getPayoutRules']);
 
     // API route for fetching game type config fields (used in form JS)
     Route::get('/game-types/{id}', function ($id) {
@@ -94,6 +93,7 @@ Route::prefix('v1')->group(function () {
 
     // ── Game Configuration & Device IP API Endpoints ────────────────────────
     Route::get('/game-configs',                        [GameConfigApiController::class, 'index']);
+    Route::get('/game-configs/{id}',                   [GameConfigApiController::class, 'show'])->whereNumber('id');
     Route::get('/game-configs/{id}/device-ip',         [GameConfigApiController::class, 'getDeviceIp'])->whereNumber('id');
     Route::post('/game-configs/{id}/device-ip',        [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
     Route::put('/game-configs/{id}/device-ip',         [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
@@ -134,6 +134,7 @@ Route::prefix('tabs')->group(function () {
 // Backward-compatible non-v1 aliases for GameConfig device IP endpoints (/api/game-configs/...)
 Route::prefix('game-configs')->group(function () {
     Route::get('/',                    [GameConfigApiController::class, 'index']);
+    Route::get('/{id}',                [GameConfigApiController::class, 'show'])->whereNumber('id');
     Route::get('/{id}/device-ip',      [GameConfigApiController::class, 'getDeviceIp'])->whereNumber('id');
     Route::post('/{id}/device-ip',     [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
     Route::put('/{id}/device-ip',      [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');

@@ -104,7 +104,7 @@
 
                     {{-- Baccarat Specific --}}
                     @if($gameConfig->gameType?->code === 'BAC')
-                    <div class="card border-0 mb-4" style="background:#111; box-shadow: 0 0 25px rgba(255,215,0,0.05);">
+                    <div id="baccarat_settings" class="card border-0 mb-4" style="background:#111; box-shadow: 0 0 25px rgba(255,215,0,0.05);">
                         <div class="card-header bg-transparent border-secondary text-warning fw-bold">
                             <i class="bi bi-suit-spade me-2"></i>Baccarat Parameters
                         </div>
@@ -112,7 +112,7 @@
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label class="form-label text-secondary small">Commission Mode</label>
-                                    <select name="baccarat_6_commission" class="form-select bg-black text-white border-secondary">
+                                    <select name="baccarat_6_commission" id="baccarat_6_commission" class="form-select bg-black text-white border-secondary">
                                         <option value="0" {{ old('baccarat_6_commission', $gameConfig->baccarat_6_commission ? '1' : '0') == '0' ? 'selected' : '' }}>Standard Commission (5% on Banker)</option>
                                         <option value="1" {{ old('baccarat_6_commission', $gameConfig->baccarat_6_commission ? '1' : '0') == '1' ? 'selected' : '' }}>No Commission (Super 6 / Banker 6 pays 50%)</option>
                                     </select>
@@ -192,7 +192,7 @@
                                     @php
                                         $saved = $savedRules->get($r->payout_id);
                                         $isActive = $saved ? $saved->is_active : true;
-                                        $multiplier = $saved && $saved->payout_multiplier !== null ? $saved->payout_multiplier : $r->payout_multiplier;
+                                        $multiplier = $gameConfig->resolvePayoutMultiplier($r, $saved?->payout_multiplier);
                                     @endphp
                                     <div class="col-md-6">
                                         <div class="d-flex align-items-center justify-content-between p-2 rounded" style="background:#161f28; border:1px solid #233547;">
@@ -203,7 +203,7 @@
                                                 </label>
                                             </div>
                                             <div class="input-group input-group-sm" style="width: 90px;">
-                                                <input type="number" step="0.001" name="payout_multipliers[{{ $r->payout_id }}]" class="form-control bg-black text-warning border-secondary text-end px-1" value="{{ $multiplier }}">
+                                                <input type="number" step="0.001" name="payout_multipliers[{{ $r->payout_id }}]" data-bet-position="{{ strtoupper($r->bet_position ?? '') }}" class="form-control bg-black text-warning border-secondary text-end px-1" value="{{ $multiplier }}">
                                                 <span class="input-group-text bg-dark text-secondary border-secondary px-1">x</span>
                                             </div>
                                         </div>
@@ -245,4 +245,8 @@
         </form>
 
     </div>
+
+    @push('scripts')
+    @include('game_configs.partials.baccarat_commission_script')
+    @endpush
 </x-app-layout>

@@ -24,7 +24,7 @@ class TabApiController extends Controller
      */
     public function index()
     {
-        $tabs = Tab::with(['gameConfig.gameType', 'gameConfigs.gameType', 'statusRecord'])
+        $tabs = Tab::with(['gameConfig.gameType', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'statusRecord'])
             ->where('status', 1)
             ->get();
 
@@ -49,7 +49,7 @@ class TabApiController extends Controller
      */
     public function show($id)
     {
-        $tab = Tab::with(['gameConfig.gameType', 'gameConfigs.gameType', 'statusRecord'])
+        $tab = Tab::with(['gameConfig.gameType', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'statusRecord'])
             ->findOrFail($id);
 
         return response()->json([
@@ -65,7 +65,7 @@ class TabApiController extends Controller
     public function byMac($mac)
     {
         $cleanMac = strtoupper(str_replace('-', ':', $mac));
-        $tab = Tab::with(['gameConfig.gameType', 'gameConfigs.gameType', 'statusRecord'])
+        $tab = Tab::with(['gameConfig.gameType', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'statusRecord'])
             ->where('active_mac', $cleanMac)
             ->first();
 
@@ -217,26 +217,7 @@ class TabApiController extends Controller
             'statusRecord',
         ])->findOrFail($id);
 
-        $configs = $tab->gameConfigs->map(function ($cfg) {
-            return [
-                'id'                     => $cfg->id,
-                'name'                   => $cfg->name,
-                'device_ip'              => $cfg->device_ip,
-                'game_type'              => $cfg->gameType?->name,
-                'game_code'              => $cfg->gameType?->code,
-                'min_bet'                => $cfg->min_bet,
-                'max_bet'                => $cfg->max_bet,
-                'roulette_type'          => $cfg->roulette_type,
-                'commission'             => $cfg->commission,
-                'andar_bahar_game_count' => $cfg->andar_bahar_game_count,
-                'payout_rules'           => $cfg->payoutRules->where('is_active', 1)->map(fn($r) => [
-                    'rule_id'    => $r->payout_id,
-                    'bet_name'   => $r->payoutRule?->bet_name,
-                    'position'   => $r->payoutRule?->bet_position,
-                    'multiplier' => $r->payout_multiplier ?? $r->payoutRule?->payout_multiplier,
-                ])->values(),
-            ];
-        });
+        $configs = $tab->gameConfigs->map(fn (GameConfig $cfg) => $cfg->toApiArray(true, true));
 
         return response()->json([
             'success'           => true,
@@ -287,7 +268,7 @@ class TabApiController extends Controller
      */
     public function restore(Request $request, $id)
     {
-        $tab = Tab::with(['statusRecord', 'currentSession', 'gameConfig.gameType'])->findOrFail($id);
+        $tab = Tab::with(['statusRecord', 'currentSession', 'gameConfig.gameType', 'gameConfig.payoutRules.payoutRule'])->findOrFail($id);
         $status = $tab->statusRecord;
 
         if (!$status) {
@@ -331,7 +312,10 @@ class TabApiController extends Controller
                     'name'                   => $tab->gameConfig?->name,
                     'game_type'              => $tab->gameConfig?->gameType?->name,
                     'game_code'              => $tab->gameConfig?->gameType?->code,
+                    'baccarat_6_commission'  => $tab->gameConfig ? (bool) $tab->gameConfig->baccarat_6_commission : null,
+                    'commission'             => $tab->gameConfig?->commission,
                     'andar_bahar_game_count' => $tab->gameConfig?->andar_bahar_game_count,
+                    'payout_rules'           => $tab->gameConfig ? $tab->gameConfig->toApiArray(true, true)['payout_rules'] : [],
                 ],
                 'recovery_payload'  => $status->recovery_data,
                 'restored_at'       => now()->toIso8601String(),
@@ -863,13 +847,7 @@ class TabApiController extends Controller
             'status'            => (bool) $tab->status,
             'lock_status'       => $tab->lock_status,
             'connection_status' => $tab->connection_status,
-            'game_config'       => $tab->gameConfig ? [
-                'id'                     => $tab->gameConfig->id,
-                'name'                   => $tab->gameConfig->name,
-                'game_type'              => $tab->gameConfig->gameType?->name,
-                'game_code'              => $tab->gameConfig->gameType?->code,
-                'andar_bahar_game_count' => $tab->gameConfig->andar_bahar_game_count,
-            ] : null,
+            'game_config'       => $tab->gameConfig ? $tab->gameConfig->toApiArray(true, true) : null,
             'current_balance'   => $status ? (float)$status->current_balance : 0.00,
             'current_otp'       => $status?->current_otp,
             'player_name'       => $status?->player_name,

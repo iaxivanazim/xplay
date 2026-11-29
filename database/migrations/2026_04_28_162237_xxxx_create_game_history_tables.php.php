@@ -12,7 +12,7 @@ return new class extends Migration
         Schema::create('baccarat_history', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('shoe_no')->nullable();
-            $table->foreignId('table_id')->constrained('game_tables');
+            $table->unsignedBigInteger('table_id')->index();
             $table->string('tab_id')->nullable()->index();
             $table->json('player_cards');          // ["Ah","Kd","3c"]
             $table->json('banker_cards');
@@ -28,7 +28,7 @@ return new class extends Migration
         // ANDAR BAHAR
         Schema::create('andarbahar_history', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('table_id')->constrained('game_tables');
+            $table->unsignedBigInteger('table_id')->index();
             $table->string('tab_id')->nullable()->index();
             $table->string('joker_card', 10);
             $table->json('andar_cards');
@@ -46,7 +46,7 @@ return new class extends Migration
         Schema::create('dragontiger_history', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('shoe_no')->nullable();
-            $table->foreignId('table_id')->constrained('game_tables');
+            $table->unsignedBigInteger('table_id')->index();
             $table->string('tab_id')->nullable()->index();
             $table->string('dragon_card', 10);
             $table->string('tiger_card', 10);
@@ -62,7 +62,7 @@ return new class extends Migration
         // THREE CARD POKER
         Schema::create('threecardpoker_history', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('table_id')->constrained('game_tables');
+            $table->unsignedBigInteger('table_id')->index();
             $table->string('tab_id')->nullable()->index();
             $table->json('player_cards');          // always 3 cards
             $table->json('dealer_cards');
@@ -78,7 +78,7 @@ return new class extends Migration
         // BLACKJACK
         Schema::create('blackjack_history', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('table_id')->constrained('game_tables');
+            $table->unsignedBigInteger('table_id')->index();
             $table->string('tab_id')->nullable()->index();
             $table->json('player_cards');
             $table->json('dealer_cards');
@@ -97,7 +97,7 @@ return new class extends Migration
         // MINI FLUSH
         Schema::create('miniflush_history', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('table_id')->constrained('game_tables');
+            $table->unsignedBigInteger('table_id')->index();
             $table->string('tab_id')->nullable()->index();
             $table->json('player_cards');
             $table->json('dealer_cards');
@@ -113,7 +113,7 @@ return new class extends Migration
         // CASINO WAR
         Schema::create('casinowar_history', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('table_id')->constrained('game_tables');
+            $table->unsignedBigInteger('table_id')->index();
             $table->string('tab_id')->nullable()->index();
             $table->json('player_cards');
             $table->json('dealer_cards');
