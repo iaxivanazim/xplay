@@ -92,13 +92,16 @@ Route::prefix('v1')->group(function () {
     Route::match(['post', 'put'], '/station/tabs/telemetry',       [StationResultController::class, 'syncTelemetry']);
 
     // ── Game Configuration & Device IP API Endpoints ────────────────────────
-    Route::get('/game-configs',                        [GameConfigApiController::class, 'index']);
-    Route::get('/game-configs/{id}',                   [GameConfigApiController::class, 'show'])->whereNumber('id');
-    Route::get('/game-configs/{id}/device-ip',         [GameConfigApiController::class, 'getDeviceIp'])->whereNumber('id');
-    Route::post('/game-configs/{id}/device-ip',        [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
-    Route::put('/game-configs/{id}/device-ip',         [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
-    Route::post('/game-configs/device-ip',             [GameConfigApiController::class, 'updateDeviceIp']);
-    Route::put('/game-configs/device-ip',              [GameConfigApiController::class, 'updateDeviceIp']);
+    Route::get('/game-configs',                                       [GameConfigApiController::class, 'index']);
+    Route::get('/game-configs/{id}',                                  [GameConfigApiController::class, 'show'])->whereNumber('id');
+    Route::get('/game-configs/{id}/device-ip',                        [GameConfigApiController::class, 'getDeviceIp'])->whereNumber('id');
+    Route::post('/game-configs/{id}/device-ip',                       [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
+    Route::put('/game-configs/{id}/device-ip',                        [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
+    Route::post('/game-configs/device-ip',                            [GameConfigApiController::class, 'updateDeviceIp']);
+    Route::put('/game-configs/device-ip',                             [GameConfigApiController::class, 'updateDeviceIp']);
+    Route::get('/game-configs/{id}/andar-bahar-game-count',           [GameConfigApiController::class, 'getAndarBaharGameCount'])->whereNumber('id');
+    Route::match(['post', 'put', 'patch'], '/game-configs/{id}/andar-bahar-game-count', [GameConfigApiController::class, 'updateAndarBaharGameCount'])->whereNumber('id');
+    Route::match(['post', 'put', 'patch'], '/game-configs/andar-bahar-game-count',      [GameConfigApiController::class, 'updateAndarBaharGameCount']);
 
     Route::post('/history/{game}',           [GameHistoryController::class, 'store']);
     Route::get('/history/{game}/table/{id}', [GameHistoryController::class, 'byTable']);
@@ -133,13 +136,16 @@ Route::prefix('tabs')->group(function () {
 
 // Backward-compatible non-v1 aliases for GameConfig device IP endpoints (/api/game-configs/...)
 Route::prefix('game-configs')->group(function () {
-    Route::get('/',                    [GameConfigApiController::class, 'index']);
-    Route::get('/{id}',                [GameConfigApiController::class, 'show'])->whereNumber('id');
-    Route::get('/{id}/device-ip',      [GameConfigApiController::class, 'getDeviceIp'])->whereNumber('id');
-    Route::post('/{id}/device-ip',     [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
-    Route::put('/{id}/device-ip',      [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
-    Route::post('/device-ip',          [GameConfigApiController::class, 'updateDeviceIp']);
-    Route::put('/device-ip',           [GameConfigApiController::class, 'updateDeviceIp']);
+    Route::get('/',                                       [GameConfigApiController::class, 'index']);
+    Route::get('/{id}',                                  [GameConfigApiController::class, 'show'])->whereNumber('id');
+    Route::get('/{id}/device-ip',                        [GameConfigApiController::class, 'getDeviceIp'])->whereNumber('id');
+    Route::post('/{id}/device-ip',                       [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
+    Route::put('/{id}/device-ip',                        [GameConfigApiController::class, 'updateDeviceIp'])->whereNumber('id');
+    Route::post('/device-ip',                            [GameConfigApiController::class, 'updateDeviceIp']);
+    Route::put('/device-ip',                             [GameConfigApiController::class, 'updateDeviceIp']);
+    Route::get('/{id}/andar-bahar-game-count',           [GameConfigApiController::class, 'getAndarBaharGameCount'])->whereNumber('id');
+    Route::match(['post', 'put', 'patch'], '/{id}/andar-bahar-game-count', [GameConfigApiController::class, 'updateAndarBaharGameCount'])->whereNumber('id');
+    Route::match(['post', 'put', 'patch'], '/andar-bahar-game-count',      [GameConfigApiController::class, 'updateAndarBaharGameCount']);
 });
 
 // Backward-compatible non-v1 aliases for Station telemetry (/api/station/...)

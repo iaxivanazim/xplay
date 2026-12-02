@@ -114,6 +114,12 @@
                                             <span class="text-secondary">to</span>
                                             <span class="text-warning fw-bold">{{ $cfg->max_bet }}</span>
                                         </div>
+                                        @if($cfg->max_board_bet !== null)
+                                            <div>
+                                                <span class="text-white-50">Max Board Bet:</span>
+                                                <span class="text-warning fw-bold">{{ $cfg->max_board_bet }}</span>
+                                            </div>
+                                        @endif
                                         @if($cfg->roulette_type && in_array($cfg->gameType?->code, ['ROL', 'ROU']))
                                             <div>
                                                 <span class="text-white-50">Wheel:</span>
@@ -183,6 +189,23 @@
                                     </form>
                                 </div>
                             </div>
+
+                            {{-- Bet Limits pills --}}
+                            @php
+                                $limitGroupKey = \App\Models\GameConfig::limitGroupKey($cfg->gameType?->code);
+                                $limitDefs = $limitGroupKey ? (\App\Models\GameConfig::limitDefinitions()[$limitGroupKey] ?? []) : [];
+                                $configuredLimits = collect($limitDefs)->filter(fn($m, $p) => $cfg->{"{$p}_min"} !== null || $cfg->{"{$p}_max"} !== null);
+                            @endphp
+                            @if($configuredLimits->isNotEmpty())
+                                <div class="mt-3 pt-3 border-top border-dark d-flex flex-wrap gap-2">
+                                    @foreach($configuredLimits as $prefix => $meta)
+                                        <span class="badge" style="background:#141820; border:1px solid #263142; color:#cbd5e1; font-weight:normal; font-size:11px;">
+                                            {{ $meta['label'] }}:
+                                            <strong class="text-info">{{ $cfg->{"{$prefix}_min"} ?? '—' }} - {{ $cfg->{"{$prefix}_max"} ?? '—' }}</strong>
+                                        </span>
+                                    @endforeach
+                                </div>
+                            @endif
 
                             {{-- Payout Rules pills --}}
                             @if($cfg->payoutRules->isNotEmpty())

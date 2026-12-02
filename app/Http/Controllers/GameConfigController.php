@@ -160,22 +160,19 @@ class GameConfigController extends Controller
             'max_bet'                => ['required', new PipeSeparatedNumbers],
             'burn_card'              => 'nullable|integer|min:0',
             'roulette_type'          => 'nullable|string|in:european,american,french',
-            'commission'             => 'nullable|numeric|min:0|max:1',
             'baccarat_6_commission'  => 'nullable|boolean',
-            'tie_min'                => 'nullable|numeric|min:0',
-            'tie_max'                => 'nullable|numeric|min:0',
-            'pair_min'               => 'nullable|numeric|min:0',
-            'pair_max'               => 'nullable|numeric|min:0',
-            'super6_min'             => 'nullable|numeric|min:0',
-            'super6_max'             => 'nullable|numeric|min:0',
-            'andar_min'              => 'nullable|numeric|min:0',
-            'andar_max'              => 'nullable|numeric|min:0',
-            'bahar_min'              => 'nullable|numeric|min:0',
-            'bahar_max'              => 'nullable|numeric|min:0',
+            'max_board_bet'          => 'nullable|numeric|min:0',
             'andar_bahar_game_count' => 'nullable|integer|min:0',
             'is_default'             => 'nullable|boolean',
             'is_active'              => 'nullable|boolean',
         ];
+
+        foreach (GameConfig::limitDefinitions() as $group) {
+            foreach (array_keys($group) as $prefix) {
+                $rules["{$prefix}_min"] = 'nullable|numeric|min:0';
+                $rules["{$prefix}_max"] = 'nullable|numeric|min:0';
+            }
+        }
 
         if (!$gameConfig) {
             $rules['game_type_id'] = 'required|exists:game_types,id';
@@ -183,11 +180,36 @@ class GameConfigController extends Controller
 
         $request->validate($rules);
         $this->validateMinMaxPairs($request->min_bet, $request->max_bet);
+        $this->validateLimitPairRanges($request);
+    }
+
+    private function validateLimitPairRanges(Request $request): void
+    {
+        $errors = [];
+
+        foreach (GameConfig::limitDefinitions() as $group) {
+            foreach ($group as $prefix => $meta) {
+                $min = $request->input("{$prefix}_min");
+                $max = $request->input("{$prefix}_max");
+
+                if ($min !== null && $min !== '' && $max !== null && $max !== '' && (float) $max < (float) $min) {
+                    $errors["{$prefix}_max"] = "{$meta['label']} max ({$max}) must be greater than or equal to min ({$min}).";
+                }
+            }
+        }
+
+        if (!empty($errors)) {
+            throw \Illuminate\Validation\ValidationException::withMessages($errors);
+        }
     }
 
     private function extractConfigAttributes(Request $request, ?GameConfig $existing = null): array
     {
         $gameCount = $request->input('andar_bahar_game_count');
+        $gameCode  = $existing
+            ? $existing->gameType?->code
+            : GameType::where('id', $request->game_type_id)->value('code');
+        $activeGroup = GameConfig::limitGroupKey($gameCode);
 
         $attributes = [
             'name'                   => $request->name,
@@ -197,27 +219,34 @@ class GameConfigController extends Controller
             'burn_card'              => $request->burn_card ?? 0,
             'roulette_type'          => $request->roulette_type ?? 'european',
             'baccarat_6_commission'  => $request->boolean('baccarat_6_commission'),
-            'commission'             => $request->commission ?? 0.05,
-            'tie_min'                => $request->tie_min,
-            'tie_max'                => $request->tie_max,
-            'pair_min'               => $request->pair_min,
-            'pair_max'               => $request->pair_max,
-            'super6_min'             => $request->super6_min,
-            'super6_max'             => $request->super6_max,
-            'andar_min'              => $request->andar_min,
-            'andar_max'              => $request->andar_max,
-            'bahar_min'              => $request->bahar_min,
-            'bahar_max'              => $request->bahar_max,
+            'max_board_bet'          => $this->nullableDecimal($request->input('max_board_bet')),
             'andar_bahar_game_count' => ($gameCount !== null && $gameCount !== '') ? (int) $gameCount : null,
             'is_active'              => $request->boolean('is_active', true),
             'is_default'             => $request->boolean('is_default', false),
         ];
+
+        foreach (GameConfig::limitDefinitions() as $groupKey => $group) {
+            $isForThisGame = ($activeGroup === null || $activeGroup === $groupKey);
+            foreach (array_keys($group) as $prefix) {
+                $attributes["{$prefix}_min"] = $isForThisGame ? $this->nullableDecimal($request->input("{$prefix}_min")) : null;
+                $attributes["{$prefix}_max"] = $isForThisGame ? $this->nullableDecimal($request->input("{$prefix}_max")) : null;
+            }
+        }
 
         if (!$existing) {
             $attributes['game_type_id'] = $request->game_type_id;
         }
 
         return $attributes;
+    }
+
+    private function nullableDecimal(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return (string) $value;
     }
 
     private function syncPayoutRules(GameConfig $config, Request $request): void

@@ -97,6 +97,7 @@
                                         <option value="american" {{ old('roulette_type', $gameConfig->roulette_type) == 'american' ? 'selected' : '' }}>American (Double Zero - 38 Numbers)</option>
                                     </select>
                                 </div>
+                                @include('game_configs.partials.limit_inputs', ['groupKey' => 'ROULETTE', 'gameConfig' => $gameConfig])
                             </div>
                         </div>
                     </div>
@@ -117,32 +118,7 @@
                                         <option value="1" {{ old('baccarat_6_commission', $gameConfig->baccarat_6_commission ? '1' : '0') == '1' ? 'selected' : '' }}>No Commission (Super 6 / Banker 6 pays 50%)</option>
                                     </select>
                                 </div>
-                                <div class="col-md-6">
-                                    <label class="form-label text-secondary small">Banker Commission Rate</label>
-                                    <input type="number" step="0.001" name="commission" class="form-control bg-black text-white border-secondary"
-                                        value="{{ old('commission', $gameConfig->commission) }}">
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label text-secondary small">Tie Min - Max</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" name="tie_min" class="form-control bg-black text-white border-secondary" placeholder="Min" value="{{ old('tie_min', $gameConfig->tie_min) }}">
-                                        <input type="number" step="0.01" name="tie_max" class="form-control bg-black text-white border-secondary" placeholder="Max" value="{{ old('tie_max', $gameConfig->tie_max) }}">
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label text-secondary small">Pair Min - Max</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" name="pair_min" class="form-control bg-black text-white border-secondary" placeholder="Min" value="{{ old('pair_min', $gameConfig->pair_min) }}">
-                                        <input type="number" step="0.01" name="pair_max" class="form-control bg-black text-white border-secondary" placeholder="Max" value="{{ old('pair_max', $gameConfig->pair_max) }}">
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label text-secondary small">Super 6 Min - Max</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" name="super6_min" class="form-control bg-black text-white border-secondary" placeholder="Min" value="{{ old('super6_min', $gameConfig->super6_min) }}">
-                                        <input type="number" step="0.01" name="super6_max" class="form-control bg-black text-white border-secondary" placeholder="Max" value="{{ old('super6_max', $gameConfig->super6_max) }}">
-                                    </div>
-                                </div>
+                                @include('game_configs.partials.limit_inputs', ['groupKey' => 'BAC', 'gameConfig' => $gameConfig])
                             </div>
                         </div>
                     </div>
@@ -157,24 +133,11 @@
                         <div class="card-body p-4">
                             <div class="row g-3">
                                 <div class="col-md-6">
-                                    <label class="form-label text-secondary small">Andar Min - Max</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" name="andar_min" class="form-control bg-black text-white border-secondary" placeholder="Min" value="{{ old('andar_min', $gameConfig->andar_min) }}">
-                                        <input type="number" step="0.01" name="andar_max" class="form-control bg-black text-white border-secondary" placeholder="Max" value="{{ old('andar_max', $gameConfig->andar_max) }}">
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label text-secondary small">Bahar Min - Max</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" name="bahar_min" class="form-control bg-black text-white border-secondary" placeholder="Min" value="{{ old('bahar_min', $gameConfig->bahar_min) }}">
-                                        <input type="number" step="0.01" name="bahar_max" class="form-control bg-black text-white border-secondary" placeholder="Max" value="{{ old('bahar_max', $gameConfig->bahar_max) }}">
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
                                     <label class="form-label text-secondary small">Andar Bahar Game Count</label>
                                     <input type="number" min="0" step="1" name="andar_bahar_game_count" class="form-control bg-black text-white border-secondary"
                                         placeholder="e.g. 10" value="{{ old('andar_bahar_game_count', $gameConfig->andar_bahar_game_count) }}">
                                 </div>
+                                @include('game_configs.partials.limit_inputs', ['groupKey' => 'AB', 'gameConfig' => $gameConfig])
                             </div>
                         </div>
                     </div>

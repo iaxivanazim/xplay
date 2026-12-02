@@ -313,7 +313,7 @@ class TabApiController extends Controller
                     'game_type'              => $tab->gameConfig?->gameType?->name,
                     'game_code'              => $tab->gameConfig?->gameType?->code,
                     'baccarat_6_commission'  => $tab->gameConfig ? (bool) $tab->gameConfig->baccarat_6_commission : null,
-                    'commission'             => $tab->gameConfig?->commission,
+                    'max_board_bet'          => $tab->gameConfig?->max_board_bet,
                     'andar_bahar_game_count' => $tab->gameConfig?->andar_bahar_game_count,
                     'payout_rules'           => $tab->gameConfig ? $tab->gameConfig->toApiArray(true, true)['payout_rules'] : [],
                 ],

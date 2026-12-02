@@ -19,7 +19,10 @@ return new class extends Migration
                 $table->dropColumn('side_min_bet');
             }
             if (!Schema::hasColumn('game_configs', 'andar_bahar_game_count')) {
-                $table->unsignedInteger('andar_bahar_game_count')->nullable()->after('bahar_max');
+                $col = $table->unsignedInteger('andar_bahar_game_count')->nullable();
+                if (Schema::hasColumn('game_configs', 'limit_2nd_bet_max')) {
+                    $col->after('limit_2nd_bet_max');
+                }
             }
         });
     }

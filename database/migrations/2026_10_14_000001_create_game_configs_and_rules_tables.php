@@ -23,19 +23,41 @@ return new class extends Migration
                 $table->unsignedTinyInteger('burn_card')->default(0);
                 $table->string('roulette_type', 20)->nullable()->default('european');
                 $table->boolean('baccarat_6_commission')->default(0);
-                $table->decimal('commission', 5, 4)->default(0.0500);
+                $table->decimal('max_board_bet', 12, 2)->nullable();
 
-                // Specific game bet limit fields
-                $table->decimal('tie_min', 12, 2)->nullable();
-                $table->decimal('tie_max', 12, 2)->nullable();
-                $table->decimal('pair_min', 12, 2)->nullable();
-                $table->decimal('pair_max', 12, 2)->nullable();
-                $table->decimal('super6_min', 12, 2)->nullable();
-                $table->decimal('super6_max', 12, 2)->nullable();
-                $table->decimal('andar_min', 12, 2)->nullable();
-                $table->decimal('andar_max', 12, 2)->nullable();
-                $table->decimal('bahar_min', 12, 2)->nullable();
-                $table->decimal('bahar_max', 12, 2)->nullable();
+                // Roulette specific bet limit fields
+                $table->decimal('line_straightup_min', 12, 2)->nullable();
+                $table->decimal('line_straightup_max', 12, 2)->nullable();
+                $table->decimal('limit_split_min', 12, 2)->nullable();
+                $table->decimal('limit_split_max', 12, 2)->nullable();
+                $table->decimal('limit_trio_min', 12, 2)->nullable();
+                $table->decimal('limit_trio_max', 12, 2)->nullable();
+                $table->decimal('limit_corner_min', 12, 2)->nullable();
+                $table->decimal('limit_corner_max', 12, 2)->nullable();
+                $table->decimal('limit_6_numbers_min', 12, 2)->nullable();
+                $table->decimal('limit_6_numbers_max', 12, 2)->nullable();
+                $table->decimal('limit_dozen_min', 12, 2)->nullable();
+                $table->decimal('limit_dozen_max', 12, 2)->nullable();
+                $table->decimal('limit_18_numbers_min', 12, 2)->nullable();
+                $table->decimal('limit_18_numbers_max', 12, 2)->nullable();
+
+                // Baccarat specific bet limit fields
+                $table->decimal('player_min', 12, 2)->nullable();
+                $table->decimal('player_max', 12, 2)->nullable();
+                $table->decimal('banker_min', 12, 2)->nullable();
+                $table->decimal('banker_max', 12, 2)->nullable();
+                $table->decimal('natural_min', 12, 2)->nullable();
+                $table->decimal('natural_max', 12, 2)->nullable();
+                $table->decimal('limit_tie_min', 12, 2)->nullable();
+                $table->decimal('limit_tie_max', 12, 2)->nullable();
+                $table->decimal('limit_sidebet_min', 12, 2)->nullable();
+                $table->decimal('limit_sidebet_max', 12, 2)->nullable();
+
+                // Andar Bahar specific bet limit fields
+                $table->decimal('limit_1st_bet_min', 12, 2)->nullable();
+                $table->decimal('limit_1st_bet_max', 12, 2)->nullable();
+                $table->decimal('limit_2nd_bet_min', 12, 2)->nullable();
+                $table->decimal('limit_2nd_bet_max', 12, 2)->nullable();
 
                 $table->boolean('is_active')->default(1);
                 $table->boolean('is_default')->default(0);
