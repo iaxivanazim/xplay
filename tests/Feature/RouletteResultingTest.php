@@ -286,6 +286,10 @@ class RouletteResultingTest extends TestCase
         $page->assertSee('btnModalNextResult', false);
         $page->assertSee("navigateModalResult('prev')", false);
         $page->assertSee("navigateModalResult('next')", false);
+        $page->assertSee('showPurpleDots: false', false);
+        $page->assertDontSee('showPurpleDots: true', false);
+        $page->assertSee('toggleRoulettePosDots', false);
+        $page->assertSee('Show Bet Dots (0-156)', false);
         $page->assertSee('ROU-MODAL-NAV-3', false);
         $page->assertSee('ROU-MODAL-NAV-2', false);
         $page->assertSee('ROU-MODAL-NAV-1', false);

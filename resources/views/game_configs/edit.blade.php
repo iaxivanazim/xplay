@@ -83,7 +83,7 @@
 
                     {{-- Roulette Specific --}}
                     @if(in_array($gameConfig->gameType?->code, ['ROL', 'ROU']))
-                    <div class="card border-0 mb-4" style="background:#111; box-shadow: 0 0 25px rgba(255,215,0,0.05);">
+                    <div id="roulette_settings" class="card border-0 mb-4" style="background:#111; box-shadow: 0 0 25px rgba(255,215,0,0.05);">
                         <div class="card-header bg-transparent border-secondary text-danger fw-bold">
                             <i class="bi bi-disc me-2"></i>Roulette Wheel Configuration
                         </div>
@@ -160,7 +160,7 @@
                                     <div class="col-md-6">
                                         <div class="d-flex align-items-center justify-content-between p-2 rounded" style="background:#161f28; border:1px solid #233547;">
                                             <div class="form-check mb-0">
-                                                <input class="form-check-input" type="checkbox" name="payout_rules[{{ $r->payout_id }}]" value="1" id="rule_{{ $r->payout_id }}" {{ $isActive ? 'checked' : '' }}>
+                                                <input class="form-check-input" type="checkbox" name="payout_rules[{{ $r->payout_id }}]" value="1" id="rule_{{ $r->payout_id }}" data-rule-position="{{ strtoupper($r->bet_position ?? '') }}" {{ $isActive ? 'checked' : '' }}>
                                                 <label class="form-check-label text-white small" for="rule_{{ $r->payout_id }}">
                                                     {{ $r->bet_name }} {{ $r->bet_position ? '(' . $r->bet_position . ')' : '' }}
                                                 </label>

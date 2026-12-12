@@ -116,8 +116,8 @@
                                 <div class="col-md-6">
                                     <label class="form-label text-secondary small">Commission Mode</label>
                                     <select name="baccarat_6_commission" id="baccarat_6_commission" class="form-select bg-black text-white border-secondary">
-                                        <option value="0" {{ old('baccarat_6_commission') == '0' ? 'selected' : '' }}>Standard Commission (5% on Banker)</option>
-                                        <option value="1" {{ old('baccarat_6_commission') == '1' ? 'selected' : '' }}>No Commission (Super 6 / Banker 6 pays 50%)</option>
+                                        <option value="1" {{ old('baccarat_6_commission', '1') == '1' ? 'selected' : '' }}>No Commission (Super 6 / Banker 6 pays 50%)</option>
+                                        <option value="0" {{ old('baccarat_6_commission', '1') == '0' ? 'selected' : '' }}>Standard Commission (5% on Banker)</option>
                                     </select>
                                 </div>
                                 @include('game_configs.partials.limit_inputs', ['groupKey' => 'BAC', 'gameConfig' => null])
@@ -218,6 +218,9 @@
                 setSectionEnabled(baccaratCard, code === 'BAC');
                 setSectionEnabled(andarBaharCard, code === 'AB');
                 cardFields.forEach(el => setSectionEnabled(el, code === 'BAC' || code === 'AB'));
+                if (typeof window.validateBaccaratMaxBoardBet === 'function') {
+                    window.validateBaccaratMaxBoardBet();
+                }
 
                 // Load payout rules via API
                 if (gameTypeId) {
@@ -228,6 +231,9 @@
                             if (!rules || rules.length === 0) {
                                 payoutContainer.innerHTML = '<div class="text-secondary small">No payout rules found for this game type.</div>';
                                 payoutBadge.innerText = '0 Rules';
+                                if (typeof window.validateMaxBoardBet === 'function') {
+                                    window.validateMaxBoardBet();
+                                }
                                 return;
                             }
 
@@ -240,7 +246,7 @@
                                 <div class="col-md-6">
                                     <div class="d-flex align-items-center justify-content-between p-2 rounded" style="background:#161f28; border:1px solid #233547;">
                                         <div class="form-check mb-0">
-                                            <input class="form-check-input" type="checkbox" name="payout_rules[${r.payout_id}]" value="1" id="rule_${r.payout_id}" checked>
+                                            <input class="form-check-input" type="checkbox" name="payout_rules[${r.payout_id}]" value="1" id="rule_${r.payout_id}" data-rule-position="${betPos}" checked>
                                             <label class="form-check-label text-white small" for="rule_${r.payout_id}">
                                                 ${r.bet_name} ${r.bet_position ? '(' + r.bet_position + ')' : ''}
                                             </label>

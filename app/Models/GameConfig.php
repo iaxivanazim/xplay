@@ -36,16 +36,14 @@ class GameConfig extends Model
         'player_max',
         'banker_min',
         'banker_max',
-        'natural_min',
-        'natural_max',
-        'limit_tie_min',
-        'limit_tie_max',
-        'limit_sidebet_min',
-        'limit_sidebet_max',
-        'limit_1st_bet_min',
-        'limit_1st_bet_max',
-        'limit_2nd_bet_min',
-        'limit_2nd_bet_max',
+        'super_6_min',
+        'super_6_max',
+        'tie_min',
+        'tie_max',
+        'pair_bet_min',
+        'pair_bet_max',
+        'board_bet_min',
+        'board_bet_max',
         'andar_bahar_game_count',
         'is_active',
         'is_default',
@@ -76,16 +74,14 @@ class GameConfig extends Model
         'player_max'             => 'decimal:2',
         'banker_min'             => 'decimal:2',
         'banker_max'             => 'decimal:2',
-        'natural_min'            => 'decimal:2',
-        'natural_max'            => 'decimal:2',
-        'limit_tie_min'          => 'decimal:2',
-        'limit_tie_max'          => 'decimal:2',
-        'limit_sidebet_min'      => 'decimal:2',
-        'limit_sidebet_max'      => 'decimal:2',
-        'limit_1st_bet_min'      => 'decimal:2',
-        'limit_1st_bet_max'      => 'decimal:2',
-        'limit_2nd_bet_min'      => 'decimal:2',
-        'limit_2nd_bet_max'      => 'decimal:2',
+        'super_6_min'            => 'decimal:2',
+        'super_6_max'            => 'decimal:2',
+        'tie_min'                => 'decimal:2',
+        'tie_max'                => 'decimal:2',
+        'pair_bet_min'           => 'decimal:2',
+        'pair_bet_max'           => 'decimal:2',
+        'board_bet_min'          => 'decimal:2',
+        'board_bet_max'          => 'decimal:2',
         'andar_bahar_game_count' => 'integer',
     ];
 
@@ -96,25 +92,142 @@ class GameConfig extends Model
     {
         return [
             'ROULETTE' => [
-                'line_straightup'  => ['label' => 'Line Straightup [x36]', 'default_min' => 10, 'default_max' => 500],
-                'limit_split'      => ['label' => 'Limit Split [x18]',     'default_min' => 10, 'default_max' => 1000],
-                'limit_trio'       => ['label' => 'Limit Trio [x12]',      'default_min' => 10, 'default_max' => 1500],
-                'limit_corner'     => ['label' => 'Limit Corner [x9]',     'default_min' => 10, 'default_max' => 2000],
-                'limit_6_numbers'  => ['label' => 'Limit 6 Numbers [x6]',  'default_min' => 10, 'default_max' => 3000],
-                'limit_dozen'      => ['label' => 'Limit Dozen [x3]',      'default_min' => 10, 'default_max' => 5000],
-                'limit_18_numbers' => ['label' => 'Limit 18 Numbers [x2]', 'default_min' => 10, 'default_max' => 10000],
+                'line_straightup'  => ['label' => 'Line Straightup [x36]', 'default_min' => 100, 'default_max' => 2000],
+                'limit_split'      => ['label' => 'Limit Split [x18]',     'default_min' => 100, 'default_max' => 2000],
+                'limit_trio'       => ['label' => 'Limit Trio [x12]',      'default_min' => 100, 'default_max' => 2000],
+                'limit_corner'     => ['label' => 'Limit Corner [x9]',     'default_min' => 100, 'default_max' => 2000],
+                'limit_6_numbers'  => ['label' => 'Limit 6 Numbers [x6]',  'default_min' => 100, 'default_max' => 2000],
+                'limit_dozen'      => ['label' => 'Limit Dozen [x3]',      'default_min' => 100, 'default_max' => 2000],
+                'limit_18_numbers' => ['label' => 'Limit 18 Numbers [x2]', 'default_min' => 100, 'default_max' => 2000],
             ],
             'BAC' => [
-                'player'        => ['label' => 'Player',        'default_min' => 10, 'default_max' => 5000],
-                'banker'        => ['label' => 'Banker',        'default_min' => 10, 'default_max' => 5000],
-                'natural'       => ['label' => 'Natural',       'default_min' => 10, 'default_max' => 1000],
-                'limit_tie'     => ['label' => 'Limit Tie',     'default_min' => 10, 'default_max' => 500],
-                'limit_sidebet' => ['label' => 'Limit Sidebet', 'default_min' => 10, 'default_max' => 500],
+                'player'   => ['label' => 'Player',   'default_min' => 100, 'default_max' => 2000],
+                'banker'   => ['label' => 'Banker',   'default_min' => 100, 'default_max' => 2000],
+                'super_6'  => ['label' => 'Super 6',  'default_min' => 100, 'default_max' => 2000],
+                'tie'      => ['label' => 'Tie',      'default_min' => 100, 'default_max' => 2000],
+                'pair_bet' => ['label' => 'Pair bet', 'default_min' => 100, 'default_max' => 2000],
             ],
             'AB' => [
-                'limit_1st_bet' => ['label' => 'Limit 1st bet', 'default_min' => 10, 'default_max' => 2500],
-                'limit_2nd_bet' => ['label' => 'Limit 2nd bet', 'default_min' => 10, 'default_max' => 2500],
+                'board_bet' => ['label' => 'Board Bet', 'default_min' => 100, 'default_max' => 2000],
             ],
+        ];
+    }
+
+    /**
+     * Map payout rule bet positions to the corresponding bet limit prefix for a game type.
+     */
+    public static function ruleLimitMapForGame(?string $gameCode): array
+    {
+        return match (self::limitGroupKey($gameCode)) {
+            'ROULETTE' => [
+                'STRAIGHT' => 'line_straightup',
+                'SPLIT'    => 'limit_split',
+                'STREET'   => 'limit_trio',
+                'TRIO'     => 'limit_trio',
+                'CORNER'   => 'limit_corner',
+                'LINE'     => 'limit_6_numbers',
+                'COLUMN'   => 'limit_dozen',
+                'DOZEN'    => 'limit_dozen',
+                'RED'      => 'limit_18_numbers',
+                'BLACK'    => 'limit_18_numbers',
+                'EVEN'     => 'limit_18_numbers',
+                'ODD'      => 'limit_18_numbers',
+                'LOW'      => 'limit_18_numbers',
+                'HIGH'     => 'limit_18_numbers',
+            ],
+            default => [],
+        };
+    }
+
+    /**
+     * Compute Total Maximum (80%) = total(payout * max value) * 0.8 (applicable to ROULETTE).
+     */
+    public static function calculateTotalMaximum80(
+        ?string $gameCode,
+        iterable $rules,
+        array $activeRuleFlags,
+        array $customMultipliers,
+        array $limitMaxValues,
+        bool $isNoCommission = false
+    ): float {
+        $map = self::ruleLimitMapForGame($gameCode);
+        if (empty($map)) {
+            return 0.0;
+        }
+
+        $tempConfig = new self(['baccarat_6_commission' => $isNoCommission]);
+        $tempConfig->setRelation('gameType', new GameType(['code' => $gameCode]));
+
+        $total = 0.0;
+
+        foreach ($rules as $rule) {
+            $payoutId = $rule->payout_id;
+            if (!($activeRuleFlags[$payoutId] ?? false)) {
+                continue;
+            }
+
+            $pos = strtoupper(trim((string) ($rule->bet_position ?? '')));
+            $limitPrefix = $map[$pos] ?? null;
+            if ($limitPrefix === null) {
+                continue;
+            }
+
+            $maxVal = (float) ($limitMaxValues[$limitPrefix] ?? 0);
+            $effectivePayout = (float) ($tempConfig->resolvePayoutMultiplier(
+                $rule,
+                $customMultipliers[$payoutId] ?? $rule->payout_multiplier
+            ) ?? 0);
+
+            $total += ($effectivePayout * $maxVal);
+        }
+
+        return round($total * 0.8, 2);
+    }
+
+    /**
+     * Return the highest numeric bet limit max value across a config's limit fields.
+     */
+    public static function highestConfiguredLimitMax(array $limitMaxValues): float
+    {
+        $highest = 0.0;
+
+        foreach ($limitMaxValues as $value) {
+            if ($value === null || $value === '' || !is_numeric($value)) {
+                continue;
+            }
+            $highest = max($highest, (float) $value);
+        }
+
+        return round($highest, 2);
+    }
+
+    /**
+     * Determine the minimum required max_board_bet combining any 80% formula and highest limit max.
+     *
+     * @return array{formula_min: float, limit_max: float, minimum: float}
+     */
+    public static function maxBoardBetRequirement(
+        ?string $gameCode,
+        iterable $rules,
+        array $activeRuleFlags,
+        array $customMultipliers,
+        array $limitMaxValues,
+        bool $isNoCommission = false
+    ): array {
+        $formulaMin = self::calculateTotalMaximum80(
+            $gameCode,
+            $rules,
+            $activeRuleFlags,
+            $customMultipliers,
+            $limitMaxValues,
+            $isNoCommission
+        );
+        $limitMax = self::highestConfiguredLimitMax($limitMaxValues);
+
+        return [
+            'formula_min' => $formulaMin,
+            'limit_max'   => $limitMax,
+            'minimum'     => round(max($formulaMin, $limitMax), 2),
         ];
     }
 

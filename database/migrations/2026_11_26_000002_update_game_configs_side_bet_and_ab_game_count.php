@@ -20,8 +20,8 @@ return new class extends Migration
             }
             if (!Schema::hasColumn('game_configs', 'andar_bahar_game_count')) {
                 $col = $table->unsignedInteger('andar_bahar_game_count')->nullable();
-                if (Schema::hasColumn('game_configs', 'limit_2nd_bet_max')) {
-                    $col->after('limit_2nd_bet_max');
+                if (Schema::hasColumn('game_configs', 'board_bet_max')) {
+                    $col->after('board_bet_max');
                 }
             }
         });

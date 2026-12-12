@@ -467,7 +467,7 @@
                             <div class="small text-secondary" id="drawer_player_info">No active player assigned</div>
                         </div>
                         <div class="text-end">
-                            <div class="text-secondary small">ACTIVE SESSION OTP</div>
+                            <div class="text-secondary small">ACTIVE SESSION PIN</div>
                             <div class="fs-3 fw-bold font-monospace text-info" id="drawer_otp">&mdash;&mdash;&mdash;&mdash;</div>
                             <div class="small text-white-50" id="drawer_active_config">Game: Roulette</div>
                         </div>
@@ -530,7 +530,7 @@
                                     <div class="col-12">
                                         <div class="alert alert-dark border-secondary small text-secondary mb-2">
                                             <i class="bi bi-shield-check text-success me-1"></i>
-                                            Transacted directly through Cage ledger as pure cash. Player will set their desired session OTP upon first locking the tab (Break Mode).
+                                            Transacted directly through Cage ledger as pure cash. Player will set their desired session PIN upon first locking the tab (Break Mode).
                                         </div>
                                         <button type="submit" class="btn btn-success fw-bold px-4 py-2">
                                             <i class="bi bi-check-lg me-1"></i>Process Buyin &amp; Start Session
@@ -590,7 +590,7 @@
                                 <div class="p-3 text-center">
                                     <div class="mb-3">Current Lock Status: <strong class="fs-5 text-white" id="current_lock_label">UNLOCKED</strong></div>
                                     <p class="text-secondary small mb-4">
-                                        Locking the tab prevents unauthorized betting while player takes a break. The session, balance, and OTP are strictly preserved.
+                                        Locking the tab prevents unauthorized betting while player takes a break. The session, balance, and PIN are strictly preserved.
                                     </p>
                                     <button type="submit" class="btn btn-outline-warning fw-bold px-4 py-2" id="toggleLockBtn">
                                         <i class="bi bi-lock me-1"></i>Toggle Lock / Break
@@ -609,7 +609,7 @@
                                     <span class="badge bg-dark border border-secondary text-secondary" id="recovery_synced_badge">Synced: Just now</span>
                                 </div>
                                 <p class="text-secondary small mb-3">
-                                    In case of network dropout, crash, or tab hardware reboot, this snapshot restores the exact session, OTP, and balance to the Tab hardware.
+                                    In case of network dropout, crash, or tab hardware reboot, this snapshot restores the exact session, PIN, and balance to the Tab hardware.
                                 </p>
                                 <pre class="p-3 rounded text-warning small font-monospace" style="background:#050c14; border:1px solid #142232; max-height:160px; overflow-y:auto;" id="recovery_json_preview">{ ... }</pre>
                                 
@@ -720,7 +720,7 @@
                         document.getElementById('cashin_player_card').value = '';
                     }
 
-                    // OTP
+                    // PIN
                     document.getElementById('drawer_otp').innerText = s.current_otp ? s.current_otp : (bal > 0 ? 'Not Set (1st Lock)' : '------');
                     document.getElementById('drawer_active_config').innerText = `Config: ${t.game_config_name || 'None'}`;
 

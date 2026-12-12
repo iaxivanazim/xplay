@@ -22,7 +22,7 @@ return new class extends Migration
                 $table->decimal('side_max_bet', 12, 2)->nullable();
                 $table->unsignedTinyInteger('burn_card')->default(0);
                 $table->string('roulette_type', 20)->nullable()->default('european');
-                $table->boolean('baccarat_6_commission')->default(0);
+                $table->boolean('baccarat_6_commission')->default(1);
                 $table->decimal('max_board_bet', 12, 2)->nullable();
 
                 // Roulette specific bet limit fields
@@ -46,18 +46,16 @@ return new class extends Migration
                 $table->decimal('player_max', 12, 2)->nullable();
                 $table->decimal('banker_min', 12, 2)->nullable();
                 $table->decimal('banker_max', 12, 2)->nullable();
-                $table->decimal('natural_min', 12, 2)->nullable();
-                $table->decimal('natural_max', 12, 2)->nullable();
-                $table->decimal('limit_tie_min', 12, 2)->nullable();
-                $table->decimal('limit_tie_max', 12, 2)->nullable();
-                $table->decimal('limit_sidebet_min', 12, 2)->nullable();
-                $table->decimal('limit_sidebet_max', 12, 2)->nullable();
+                $table->decimal('super_6_min', 12, 2)->nullable();
+                $table->decimal('super_6_max', 12, 2)->nullable();
+                $table->decimal('tie_min', 12, 2)->nullable();
+                $table->decimal('tie_max', 12, 2)->nullable();
+                $table->decimal('pair_bet_min', 12, 2)->nullable();
+                $table->decimal('pair_bet_max', 12, 2)->nullable();
 
                 // Andar Bahar specific bet limit fields
-                $table->decimal('limit_1st_bet_min', 12, 2)->nullable();
-                $table->decimal('limit_1st_bet_max', 12, 2)->nullable();
-                $table->decimal('limit_2nd_bet_min', 12, 2)->nullable();
-                $table->decimal('limit_2nd_bet_max', 12, 2)->nullable();
+                $table->decimal('board_bet_min', 12, 2)->nullable();
+                $table->decimal('board_bet_max', 12, 2)->nullable();
 
                 $table->boolean('is_active')->default(1);
                 $table->boolean('is_default')->default(0);

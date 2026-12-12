@@ -295,7 +295,7 @@ RESTful API and web UI ([`GameHistoryController`](file:///C:/xampp/htdocs/xplay/
 The system is organized into three distinct, specialized modules as requested by the client:
 
 ### 6.1 Module 1: `Game_Config` (`/game_configs`)
-- **Controllers:** [`GameConfigController`](file:///C:/xampp/htdocs/xplay/app/Http/Controllers/GameConfigController.php) (Web CRUD) and [`GameConfigApiController`](file:///C:/xampp/htdocs/xplay/app/Http/Controllers/Api/GameConfigApiController.php) (`GET /api/v1/game-configs`, `GET|POST|PUT /api/v1/game-configs/{id?}/device-ip`, plus `/api/game-configs/...` aliases)
+- **Controllers:** [`GameConfigController`](file:///C:/xampp/htdocs/xplay/app/Http/Controllers/GameConfigController.php) (Web CRUD) and [`GameConfigApiController`](file:///C:/xampp/htdocs/xplay/app/Http/Controllers/Api/GameConfigApiController.php) (`GET /api/v1/game-configs`, `GET /api/v1/game-configs/{id}`, `GET|POST|PUT /api/v1/game-configs/{id?}/device-ip`, `GET|POST|PUT|PATCH /api/v1/game-configs/{id?}/andar-bahar-game-count`, plus `/api/game-configs/...` aliases)
 - **Primary Model:** [`GameConfig`](file:///C:/xampp/htdocs/xplay/app/Models/GameConfig.php)
 - **Rules Mapping:** [`GameConfigPayoutRule`](file:///C:/xampp/htdocs/xplay/app/Models/GameConfigPayoutRule.php) & [`PayoutRule`](file:///C:/xampp/htdocs/xplay/app/Models/PayoutRule.php)
 - **Purpose:** Centralized configuration of game types (`Baccarat`, `Andar Bahar`, `Roulette`), serving as default rules and betting parameters for tabs deployed across the casino floor.
@@ -305,10 +305,12 @@ The system is organized into three distinct, specialized modules as requested by
   - `game_type_id`: Foreign key reference to `game_types`.
   - `min_bet` / `max_bet`: Pipe-separated tiered or single betting ranges (e.g. `10|25|50` and `500|1000|2000`), validated via [`PipeSeparatedNumbers`](file:///C:/xampp/htdocs/xplay/app/Rules/PipeSeparatedNumbers.php) and pair comparison.
   - `roulette_type`: Single Zero European (`european`), French with La Partage (`french`), or Double Zero (`american`).
-  - `baccarat_6_commission`: Toggle between standard 5% commission and No-Commission (Super 6 / Banker 6 paying 50%).
-  - `commission`: Numerical multiplier (e.g. `0.0500`).
+  - `baccarat_6_commission`: Toggle between No-Commission (`1`, default in Create & Seeder — effective `B=1.000`, `B6=0.50`) and standard 5% commission (`0`, effective `B=0.950`, `B6=0.950`) without mutating stored DB rule rows.
   - `burn_card`: Number of cards burned before deal.
-  - Specific bet envelopes & game parameters: `tie_min`, `tie_max`, `pair_min`, `pair_max`, `super6_min`, `super6_max`, `andar_min`, `andar_max`, `bahar_min`, `bahar_max`, and `andar_bahar_game_count` ("Andar Bahar Game Count" in the Andar Bahar Parameters section).
+  - **Per-Game Bet Limit Envelopes (default `100` / `2000`):**
+    - **Roulette:** `line_straightup_min/max`, `limit_split_min/max`, `limit_trio_min/max`, `limit_corner_min/max`, `limit_6_numbers_min/max`, `limit_dozen_min/max`, `limit_18_numbers_min/max`, plus `max_board_bet` validated (live JS + server, non-autofilled) against `max(Total Maximum (80%), highest *_max)` where `Total Maximum (80%) = total(payout * max value) * 0.8`.
+    - **Baccarat:** `player_min/max`, `banker_min/max`, `super_6_min/max`, `tie_min/max`, `pair_bet_min/max`, plus `max_board_bet` (no 80% formula) validated (live JS + server, non-autofilled) so `max_board_bet` is never less than any configured limit `*_max` value.
+    - **Andar Bahar:** `board_bet_min/max` (`Board Bet`) and `andar_bahar_game_count` ("Andar Bahar Game Count", also updated via `/api/v1/game-configs/{id?}/andar-bahar-game-count`).
   - `is_default`: Flag indicating if this configuration is the default template for newly created tabs.
   - `is_active`: Administrative enable/disable switch.
 - **Payout Rules & Multipliers:**
@@ -669,8 +671,8 @@ In the XPLAY ETG / Tab-Based Casino Gaming System, `U`, `E`, `F`, and `A` repres
 - [`TabStatusEAndATest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/TabStatusEAndATest.php): Operational enablement (`E`) & online/heartbeat timeout (`A`).
 - [`StationTabTelemetryTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/StationTabTelemetryTest.php): Single-tab relay & batch station telemetry sync.
 - [`GameConfigDeviceIpTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/GameConfigDeviceIpTest.php): Game config `device_ip` CRUD and API endpoints.
-- [`GameConfigAndPayoutCleanupTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/GameConfigAndPayoutCleanupTest.php): Removal of `payout_rules.min`/`max`, `side_min_bet`/`side_max_bet`, and legacy BAC/AB limits (`commission`, `tie_min/max`, `pair_min/max`, `super6_min/max`, `andar_min/max`, `bahar_min/max`); `andar_bahar_game_count` CRUD/dedicated AB-only API, Roulette/Baccarat/AndarBahar min/max limits + `max_board_bet`, dynamic Baccarat Commission Mode payout resolution (`B` & `B6`), and complete `/api/v1/game-configs` serialization.
-- [`RouletteResultingTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/RouletteResultingTest.php): 156-position Roulette resulting engine, station settlement, and history view.
+- [`GameConfigAndPayoutCleanupTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/GameConfigAndPayoutCleanupTest.php): Removal of `payout_rules.min`/`max`, `side_min_bet`/`side_max_bet`, `commission`, `natural`, `limit_sidebet`, and `limit_1st_bet`/`limit_2nd_bet`; Roulette (`max(Total Maximum 80%, highest *_max)`)/Baccarat (highest limit `*_max` validation without 80% formula + No-Commission default)/AndarBahar (`Board Bet` Min/Max + `andar_bahar_game_count`) limits, dynamic Baccarat Commission Mode resolution, and complete `/api/v1/game-configs` + AB-only `andar-bahar-game-count` APIs.
+- [`RouletteResultingTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/RouletteResultingTest.php): 156-position Roulette resulting engine, station settlement, and history view (modal Prev/Next navigation, position dots hidden by default).
 - [`GameHistoryModuleTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/GameHistoryModuleTest.php): History Tab filter, Baccarat/Andar Bahar/Roulette API & web view, null/missing card safeguarding.
 - [`VirtualsModulesTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/VirtualsModulesTest.php): Core GameConfig, TabConfig, Dashboard card/session rendering, and crash recovery.
 

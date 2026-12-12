@@ -168,7 +168,7 @@
                                 <div class="p-3 rounded mb-3" style="background:#161f28; border:1px solid #233547;">
                                     <div class="text-warning small fw-bold mb-2">Live Session & Status Snapshot</div>
                                     <div class="text-secondary small">Current Balance: <strong class="text-white">${{ number_format($tab->statusRecord->current_balance, 2) }}</strong></div>
-                                    <div class="text-secondary small">Active OTP: <strong class="text-info">{{ $tab->statusRecord->current_otp ?? 'None' }}</strong></div>
+                                    <div class="text-secondary small">Active PIN: <strong class="text-info">{{ $tab->statusRecord->current_otp ?? 'None' }}</strong></div>
                                     <div class="text-secondary small">Player: <strong class="text-white">{{ $tab->statusRecord->player_name ?? 'None' }}</strong></div>
                                     <div class="text-secondary small">Connection: <strong class="{{ $tab->isOnline() ? 'text-success' : 'text-danger' }}">{{ $tab->isOnline() ? 'online' : 'offline' }}</strong></div>
                                     <div class="text-secondary small">Last Sync: <span class="text-white-50">{{ $tab->statusRecord->last_synced_at?->diffForHumans() ?? 'Never' }}</span></div>

@@ -181,6 +181,58 @@ class GameConfigController extends Controller
         $request->validate($rules);
         $this->validateMinMaxPairs($request->min_bet, $request->max_bet);
         $this->validateLimitPairRanges($request);
+        $this->validateMaxBoardBetThreshold($request, $gameConfig);
+    }
+
+    private function validateMaxBoardBetThreshold(Request $request, ?GameConfig $gameConfig = null): void
+    {
+        $gameTypeId = $gameConfig ? $gameConfig->game_type_id : $request->game_type_id;
+        $gameCode   = strtoupper((string) ($gameConfig?->gameType?->code ?? GameType::where('id', $gameTypeId)->value('code') ?? ''));
+        $groupKey   = GameConfig::limitGroupKey($gameCode);
+
+        if (!in_array($groupKey, ['BAC', 'ROULETTE'], true)) {
+            return;
+        }
+
+        $maxBoardBet = $request->has('max_board_bet')
+            ? $request->input('max_board_bet')
+            : $gameConfig?->max_board_bet;
+
+        if ($maxBoardBet === null || $maxBoardBet === '') {
+            return;
+        }
+
+        $limitMaxValues = [];
+        foreach (array_keys(GameConfig::limitDefinitions()[$groupKey] ?? []) as $prefix) {
+            $limitMaxValues[$prefix] = $request->has("{$prefix}_max")
+                ? $request->input("{$prefix}_max")
+                : $gameConfig?->{"{$prefix}_max"};
+        }
+
+        $allRules    = PayoutRule::where('game_type_id', $gameTypeId)->get();
+        $activeFlags = $request->input('payout_rules', []);
+        $multipliers = $request->input('payout_multipliers', []);
+
+        $requirement = GameConfig::maxBoardBetRequirement(
+            $gameCode,
+            $allRules,
+            is_array($activeFlags) ? $activeFlags : [],
+            is_array($multipliers) ? $multipliers : [],
+            $limitMaxValues,
+            $request->boolean('baccarat_6_commission')
+        );
+
+        $minRequired = $requirement['minimum'];
+        if ((float) $maxBoardBet + 0.0001 < $minRequired) {
+            $formatted = number_format($minRequired, 2, '.', '');
+            $message   = $requirement['formula_min'] > 0 && $requirement['formula_min'] >= $requirement['limit_max']
+                ? "Max Board Bet ({$maxBoardBet}) must be at least the Total Maximum (80%) value ({$formatted})."
+                : "Max Board Bet ({$maxBoardBet}) must not be less than any configured limit max value ({$formatted}).";
+
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'max_board_bet' => $message,
+            ]);
+        }
     }
 
     private function validateLimitPairRanges(Request $request): void
@@ -219,7 +271,7 @@ class GameConfigController extends Controller
             'burn_card'              => $request->burn_card ?? 0,
             'roulette_type'          => $request->roulette_type ?? 'european',
             'baccarat_6_commission'  => $request->boolean('baccarat_6_commission'),
-            'max_board_bet'          => $this->nullableDecimal($request->input('max_board_bet')),
+            'max_board_bet'          => $activeGroup === 'AB' ? null : $this->nullableDecimal($request->input('max_board_bet')),
             'andar_bahar_game_count' => ($gameCount !== null && $gameCount !== '') ? (int) $gameCount : null,
             'is_active'              => $request->boolean('is_active', true),
             'is_default'             => $request->boolean('is_default', false),

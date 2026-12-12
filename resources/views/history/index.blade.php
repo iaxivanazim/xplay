@@ -346,7 +346,7 @@ const modalNavState = {
   gameIdx: -1,
   rowIdx: 0,
   isLoading: false,
-  showPurpleDots: true,
+  showPurpleDots: false,
 };
 
 function escapeHtml(value) {
