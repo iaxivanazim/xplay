@@ -115,6 +115,7 @@ class GameConfig extends Model
 
     /**
      * Map payout rule bet positions to the corresponding bet limit prefix for a game type.
+     * For Roulette Total Maximum (80%), only Straight Up, Split, Street, Corner, and Line apply.
      */
     public static function ruleLimitMapForGame(?string $gameCode): array
     {
@@ -123,17 +124,8 @@ class GameConfig extends Model
                 'STRAIGHT' => 'line_straightup',
                 'SPLIT'    => 'limit_split',
                 'STREET'   => 'limit_trio',
-                'TRIO'     => 'limit_trio',
                 'CORNER'   => 'limit_corner',
                 'LINE'     => 'limit_6_numbers',
-                'COLUMN'   => 'limit_dozen',
-                'DOZEN'    => 'limit_dozen',
-                'RED'      => 'limit_18_numbers',
-                'BLACK'    => 'limit_18_numbers',
-                'EVEN'     => 'limit_18_numbers',
-                'ODD'      => 'limit_18_numbers',
-                'LOW'      => 'limit_18_numbers',
-                'HIGH'     => 'limit_18_numbers',
             ],
             default => [],
         };

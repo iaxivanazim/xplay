@@ -9,6 +9,7 @@ use App\Models\TabGameConfig;
 use App\Models\GameConfig;
 use App\Models\TableLedger;
 use App\Models\TabBalanceLog;
+use App\Services\TabMeterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -241,6 +242,15 @@ class DashboardController extends Controller
                 'notes'           => 'Cage Buyin',
                 'metadata'        => ['initiated_by' => $currentUserId],
             ]);
+
+            app(TabMeterService::class)->recordCageCashin(
+                tab: $tab,
+                amount: $amount,
+                sessionId: $session->session_id,
+                reference: $reference,
+                notes: 'Cage Buyin',
+                metadata: ['initiated_by' => $currentUserId]
+            );
         });
 
         if ($request->wantsJson()) {
@@ -353,6 +363,15 @@ class DashboardController extends Controller
                 'notes'           => 'Cage Cashout',
                 'metadata'        => ['initiated_by' => $currentUserId],
             ]);
+
+            app(TabMeterService::class)->recordCageCashout(
+                tab: $tab,
+                amount: $balance,
+                sessionId: $session?->session_id,
+                reference: $reference,
+                notes: 'Cage Cashout',
+                metadata: ['initiated_by' => $currentUserId]
+            );
         });
 
         if ($request->wantsJson()) {

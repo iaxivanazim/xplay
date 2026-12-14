@@ -13,6 +13,7 @@ use App\Http\Controllers\userController;
 use App\Http\Controllers\Api\TabApiController;
 use App\Http\Controllers\Api\StationResultController;
 use App\Http\Controllers\Api\GameConfigApiController;
+use App\Http\Controllers\MeterController;
 use App\Models\GameType;
 use App\Models\PayoutRule;
 
@@ -109,6 +110,10 @@ Route::prefix('v1')->group(function () {
     Route::get('/history/{game}/{recordId}', [GameHistoryController::class, 'show']);
 
     Route::get('/users', [userController::class, 'apiIndex']);
+
+    // ── Continuous Tab Meters ──────────────────────────────────────────────
+    Route::get('/meters',       [MeterController::class, 'apiIndex']);
+    Route::get('/meters/{tab}', [MeterController::class, 'apiShow']);
 
 });
 

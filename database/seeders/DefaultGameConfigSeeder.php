@@ -25,7 +25,7 @@ class DefaultGameConfigSeeder extends Seeder
                     'min_bet'              => '10|25|50',
                     'max_bet'              => '500|1000|2000',
                     'roulette_type'        => 'european',
-                    'max_board_bet'        => 137600.00,
+                    'max_board_bet'        => 121600.00,
                     'line_straightup_min'  => 100.00,
                     'line_straightup_max'  => 2000.00,
                     'limit_split_min'      => 100.00,

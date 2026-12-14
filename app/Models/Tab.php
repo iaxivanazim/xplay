@@ -78,6 +78,16 @@ class Tab extends Model
         return $this->hasMany(TabBalanceLog::class, 'tab_id')->latest();
     }
 
+    public function meter()
+    {
+        return $this->hasOne(TabMeter::class, 'tab_id');
+    }
+
+    public function meterLogs()
+    {
+        return $this->hasMany(TabMeterLog::class, 'tab_id')->latest('id');
+    }
+
     public function ledgers()
     {
         return $this->hasMany(TableLedger::class, 'tab_id', 'id');

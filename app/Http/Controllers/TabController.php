@@ -9,6 +9,7 @@ use App\Models\TabGameConfig;
 use App\Models\GameConfig;
 use App\Models\GameType;
 use App\Models\TableLedger;
+use App\Services\TabMeterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -309,6 +310,8 @@ class TabController extends Controller
                         ],
                     ]);
 
+                    app(TabMeterService::class)->ensureMeterExists($tab);
+
                     $batchCreated[] = $tab;
                 }
 
@@ -477,6 +480,8 @@ class TabController extends Controller
                         'timestamp' => now()->toIso8601String(),
                     ],
                 ]);
+
+                app(TabMeterService::class)->ensureMeterExists($tab);
             });
         } catch (\Illuminate\Database\QueryException $e) {
             Log::error('Tab store QueryException: ' . $e->getMessage(), ['exception' => $e]);
@@ -787,6 +792,8 @@ class TabController extends Controller
 
             $newBalance = $status->current_balance + $amount;
 
+            $reference  = 'CASHIN-S' . $session->session_id . '-' . Str::upper(Str::random(5));
+
             // Direct Cage BUYIN Ledger Transaction (No table float required)
             TableLedger::create([
                 'table_id'       => $tab->id,
@@ -798,7 +805,7 @@ class TabController extends Controller
                 'float_balance'  => 0,
                 'gameday'        => now()->toDateString(),
                 'processed'      => 1,
-                'reference'      => 'CASHIN-S' . $session->session_id . '-' . Str::upper(Str::random(5)),
+                'reference'      => $reference,
                 'initiated_by'   => $currentUserId,
             ]);
 
@@ -826,6 +833,15 @@ class TabController extends Controller
                     'updated_at'     => now()->toIso8601String(),
                 ],
             ]);
+
+            app(TabMeterService::class)->recordCageCashin(
+                tab: $tab,
+                amount: $amount,
+                sessionId: $session->session_id,
+                reference: $reference,
+                notes: 'Cage Buyin',
+                metadata: ['initiated_by' => $currentUserId]
+            );
         });
 
         return redirect()->back()
@@ -856,6 +872,8 @@ class TabController extends Controller
                 ]);
             }
 
+            $reference = 'CASHOUT-T' . $tab->tab_number . '-' . Str::upper(Str::random(5));
+
             // Direct Cage CASHOUT Ledger Transaction
             TableLedger::create([
                 'table_id'       => $tab->id,
@@ -867,7 +885,7 @@ class TabController extends Controller
                 'float_balance'  => 0.00,
                 'gameday'        => now()->toDateString(),
                 'processed'      => 1,
-                'reference'      => 'CASHOUT-T' . $tab->tab_number . '-' . Str::upper(Str::random(5)),
+                'reference'      => $reference,
                 'initiated_by'   => $currentUserId,
             ]);
 
@@ -893,6 +911,15 @@ class TabController extends Controller
                     'cleared_at'     => now()->toIso8601String(),
                 ],
             ]);
+
+            app(TabMeterService::class)->recordCageCashout(
+                tab: $tab,
+                amount: $balance,
+                sessionId: $session?->session_id,
+                reference: $reference,
+                notes: 'Cage Cashout',
+                metadata: ['initiated_by' => $currentUserId]
+            );
         });
 
         return redirect()->back()

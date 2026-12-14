@@ -46,9 +46,16 @@
         </li>
 
         <li class="nav-item">
-            <a href="/reports" class="nav-link">
+            <a href="/reports" class="nav-link {{ request()->routeIs('reports*') ? 'active' : '' }}">
                 <i class="bi bi-bar-chart"></i>
                 <span class="link-text">Reports</span>
+            </a>
+        </li>
+
+        <li class="nav-item">
+            <a href="{{ route('meters.index') }}" class="nav-link {{ request()->routeIs('meters*') ? 'active' : '' }}">
+                <i class="bi bi-speedometer"></i>
+                <span class="link-text">Meters</span>
             </a>
         </li>
 

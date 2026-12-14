@@ -11,6 +11,8 @@ use App\Models\RouletteHistory;
 use App\Models\GameConfig;
 use App\Models\GameTable;
 use App\Models\GameType;
+use App\Models\Tab;
+use App\Services\TabMeterService;
 
 class GameHistoryController extends Controller
 {
@@ -320,6 +322,32 @@ class GameHistoryController extends Controller
         }
 
         $record = $model::create($data);
+
+        if (
+            $record->resolved_tab_id
+            && ($request->filled('tab_id') || $request->filled('table_id'))
+            && ((float) $record->bet_amount > 0 || (float) $record->win_amount > 0)
+        ) {
+            $resolvedTab = Tab::with('statusRecord')->find($record->resolved_tab_id);
+            if ($resolvedTab) {
+                $explicitGameNo = ($request->filled('game_no') || $request->filled('round_no'))
+                    ? ($record->game_no ?? null)
+                    : null;
+
+                app(TabMeterService::class)->recordGameplayRound(
+                    tab: $resolvedTab,
+                    betAmount: (float) $record->bet_amount,
+                    winAmount: (float) $record->win_amount,
+                    gameNo: $explicitGameNo,
+                    gameType: strtoupper($normalizedGame),
+                    sessionId: $resolvedTab->statusRecord?->current_session_id,
+                    source: TabMeterService::SOURCE_HISTORY_API,
+                    notes: "History {$normalizedGame} round",
+                    metadata: ['history_id' => $record->id]
+                );
+            }
+        }
+
         return response()->json([
             'success' => true,
             'id'      => $record->id,

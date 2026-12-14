@@ -15,6 +15,7 @@ use App\Http\Controllers\GameHistoryController;
 use App\Http\Controllers\TableLedgerController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MeterController;
 use App\Http\Controllers\ResetController;
 use Illuminate\Support\Facades\Route;
 
@@ -111,6 +112,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/history',                  [GameHistoryController::class, 'index'])->name('history.index')->middleware('permission:view-history');
     Route::get('/ledger',                   [TableLedgerController::class, 'index'])->name('ledger.index')->middleware('permission:view-ledger');
     Route::get('/reports',                  [ReportController::class, 'index'])->name('reports.index');
+
+    // ── Module: Meters (Continuous Cumulative Ledgers) ─────────────────
+    Route::get('/meters',                   [MeterController::class, 'index'])->name('meters.index');
+    Route::get('/meters/live-data',         [MeterController::class, 'liveData'])->name('meters.live_data');
+    Route::get('/meters/export',            [MeterController::class, 'export'])->name('meters.export');
+    Route::get('/meters/{tab}/logs',        [MeterController::class, 'logs'])->name('meters.logs')->whereNumber('tab');
 
     // ── Reset Utility ──────────────────────────────────────────────────────────
     Route::get('/utilities/reset',           [ResetController::class, 'index'])        ->name('utilities.reset')          ->middleware('permission:manage-resets');

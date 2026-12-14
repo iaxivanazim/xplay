@@ -27,6 +27,13 @@ class TabBalanceService
         self::OP_ADJUST,
     ];
 
+    protected TabMeterService $meterService;
+
+    public function __construct(?TabMeterService $meterService = null)
+    {
+        $this->meterService = $meterService ?? app(TabMeterService::class);
+    }
+
     /**
      * Apply a balance changing operation to a tab.
      *
@@ -175,6 +182,8 @@ class TabBalanceService
                 'metadata'        => $metadata,
             ]);
 
+            $this->recordOperationMeter($tab, $type, $amount, $sessionId, $reference, $notes, $metadata);
+
             return [
                 'tab_id'           => $tab->id,
                 'tab_number'       => $tab->tab_number,
@@ -313,6 +322,18 @@ class TabBalanceService
                 'metadata'        => $metadata,
             ]);
 
+            $this->meterService->recordGameplayRound(
+                tab: $tab,
+                betAmount: $betAmount,
+                winAmount: $winAmount,
+                gameNo: $gameNo,
+                gameType: $gameType,
+                sessionId: $sessionId,
+                source: TabMeterService::SOURCE_BALANCE_SERVICE,
+                notes: $notes,
+                metadata: $metadata
+            );
+
             return [
                 'tab_id'           => $tab->id,
                 'tab_number'       => $tab->tab_number,
@@ -381,5 +402,29 @@ class TabBalanceService
                 'created_at'      => $log->created_at?->toIso8601String(),
             ];
         })->values()->toArray();
+    }
+
+    private function recordOperationMeter(
+        Tab $tab,
+        string $type,
+        float $amount,
+        ?int $sessionId,
+        ?string $reference,
+        ?string $notes,
+        array $metadata
+    ): void {
+        $meterSource = $metadata['meter_source'] ?? TabMeterService::SOURCE_BALANCE_SERVICE;
+        $gameNo      = $metadata['game_no'] ?? $reference;
+        $gameType    = $metadata['game_type'] ?? null;
+
+        match ($type) {
+            self::OP_BUYIN   => $this->meterService->recordApiBuyin($tab, $amount, $sessionId, $reference, $notes, $meterSource, $metadata),
+            self::OP_CASHOUT => $this->meterService->recordApiCashout($tab, $amount, $sessionId, $reference, $notes, $meterSource, $metadata),
+            self::OP_ADJUST  => $this->meterService->recordCreditAdjustment($tab, (float) ($metadata['signed_amount'] ?? $amount), $sessionId, $reference, $notes, $meterSource, $metadata),
+            self::OP_WIN     => $this->meterService->recordGameplayWin($tab, $amount, $gameNo, $gameType, $sessionId, $meterSource, $notes, $metadata),
+            self::OP_LOSS    => $this->meterService->recordGameplayLoss($tab, $amount, $gameNo, $gameType, $sessionId, $meterSource, $notes, $metadata),
+            self::OP_BET     => $this->meterService->recordGameplayBet($tab, $amount, $gameNo, $gameType, $sessionId, $meterSource, $notes, $metadata),
+            default          => null,
+        };
     }
 }

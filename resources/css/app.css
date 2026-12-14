@@ -30,7 +30,8 @@ body {
     transition: 0.3s;
 }
 
-.sidebar .nav-link:hover {
+.sidebar .nav-link:hover,
+.sidebar .nav-link.active {
     background: #222;
     color: gold;
 }

@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use App\Models\Tab;
+use App\Models\TabMeter;
 use App\Models\TabStatus;
 use App\Models\TabSession;
 use App\Models\TabGameConfig;
@@ -176,6 +177,8 @@ class TabSeeder extends Seeder
                     'active_mac'         => $mac,
                 ]
             );
+
+            TabMeter::firstOrCreate(['tab_id' => $tab->id]);
         }
     }
 }

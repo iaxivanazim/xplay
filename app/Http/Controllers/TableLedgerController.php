@@ -9,6 +9,7 @@ use App\Models\TableLedger;
 use App\Models\GameTable;
 use App\Models\Tab;
 use App\Services\TabBalanceService;
+use App\Services\TabMeterService;
 
 class TableLedgerController extends Controller
 {
@@ -75,7 +76,7 @@ class TableLedgerController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'table_id'       => 'required|exists:game_tables,id',
+            'table_id'       => 'required|exists:tabs,id',
             // DROP is no longer a valid txn_type; cash buy-ins are stored as BUYIN with payment_medium=CASH
             'txn_type'       => 'required|in:FILL,CREDIT,ADJUST,CASHOUT,BUYIN,PAYOUT,VOID,BET,LOSS',
             'payment_medium' => [
@@ -182,7 +183,7 @@ class TableLedgerController extends Controller
                     'initiated_by'   => $request->initiated_by,
                 ]);
 
-                // Sync TabStatus if this transaction targets a tab
+                // Sync TabStatus and continuous TabMeters if this transaction targets a tab
                 if ($request->filled('tab_id')) {
                     $tab = Tab::find($request->tab_id) ?? Tab::where('tab_number', $request->tab_id)->first();
                     if ($tab) {
@@ -192,15 +193,36 @@ class TableLedgerController extends Controller
                             'PAYOUT'  => TabBalanceService::OP_WIN,
                             'LOSS'    => TabBalanceService::OP_LOSS,
                             'BET'     => TabBalanceService::OP_BET,
+                            'CREDIT'  => TabBalanceService::OP_ADJUST,
+                            'ADJUST'  => TabBalanceService::OP_ADJUST,
                             default   => null,
                         };
                         if ($mappedOp) {
+                            $opMeta = [
+                                'ledger_txn_id' => $txn->txn_id,
+                                'table_id'      => $request->table_id,
+                                'meter_source'  => TabMeterService::SOURCE_LEDGER_API,
+                            ];
+                            if ($mappedOp === TabBalanceService::OP_ADJUST) {
+                                $opMeta['signed_amount'] = (float) $request->amount;
+                            }
+
                             app(TabBalanceService::class)->applyOperation(
                                 tab: $tab,
                                 type: $mappedOp,
                                 amount: (float) $request->amount,
                                 reference: $request->reference ?? "TXN-{$txn->txn_id}",
                                 notes: "Ledger {$request->txn_type}",
+                                metadata: $opMeta
+                            );
+                        } elseif ($request->txn_type === 'VOID') {
+                            app(TabMeterService::class)->recordVoidCancellation(
+                                tab: $tab,
+                                amount: (float) $request->amount,
+                                sessionId: $tab->statusRecord?->current_session_id,
+                                reference: $request->reference ?? "TXN-{$txn->txn_id}",
+                                notes: 'Ledger VOID',
+                                source: TabMeterService::SOURCE_LEDGER_API,
                                 metadata: ['ledger_txn_id' => $txn->txn_id, 'table_id' => $request->table_id]
                             );
                         }
