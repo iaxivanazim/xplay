@@ -2,9 +2,9 @@
 
     <div class="sidebar-header text-center">
         <div class="brand-text text-center">
-            <img src="{{ asset('images/logo.png') }}"
-                alt="GameMGT Logo"
-                style="max-width:140px;">
+            <div class="meters-eyebrow-sidebar">
+                    X<span class="brand-accent">PLAY</span>
+                </div>
         </div>
     </div>
 

@@ -85,6 +85,25 @@ class GameConfig extends Model
         'andar_bahar_game_count' => 'integer',
     ];
 
+    public const DEFAULT_ROULETTE_MAX_BOARD_BET = 2000.00;
+
+    protected static function booted(): void
+    {
+        static::saving(function (GameConfig $config) {
+            $code = $config->relationLoaded('gameType')
+                ? $config->gameType?->code
+                : ($config->game_type_id ? GameType::where('id', $config->game_type_id)->value('code') : null);
+
+            $group = self::limitGroupKey($code);
+
+            if ($group === 'ROULETTE' && ($config->max_board_bet === null || $config->max_board_bet === '')) {
+                $config->max_board_bet = self::DEFAULT_ROULETTE_MAX_BOARD_BET;
+            } elseif ($group === 'AB') {
+                $config->max_board_bet = null;
+            }
+        });
+    }
+
     /**
      * Authoritative definition of per-game bet limit prefixes mapped to display labels and create defaults.
      */

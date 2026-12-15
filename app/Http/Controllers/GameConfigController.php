@@ -271,7 +271,7 @@ class GameConfigController extends Controller
             'burn_card'              => $request->burn_card ?? 0,
             'roulette_type'          => $request->roulette_type ?? 'european',
             'baccarat_6_commission'  => $request->boolean('baccarat_6_commission'),
-            'max_board_bet'          => $activeGroup === 'AB' ? null : $this->nullableDecimal($request->input('max_board_bet')),
+            'max_board_bet'          => $this->resolveMaxBoardBetValue($request, $activeGroup, $existing),
             'andar_bahar_game_count' => ($gameCount !== null && $gameCount !== '') ? (int) $gameCount : null,
             'is_active'              => $request->boolean('is_active', true),
             'is_default'             => $request->boolean('is_default', false),
@@ -290,6 +290,29 @@ class GameConfigController extends Controller
         }
 
         return $attributes;
+    }
+
+    private function resolveMaxBoardBetValue(Request $request, ?string $activeGroup, ?GameConfig $existing = null): ?string
+    {
+        if ($activeGroup === 'AB') {
+            return null;
+        }
+
+        if (!$request->has('max_board_bet') && $existing) {
+            $existingVal = $existing->max_board_bet;
+            if ($activeGroup === 'ROULETTE' && ($existingVal === null || $existingVal === '')) {
+                return number_format(GameConfig::DEFAULT_ROULETTE_MAX_BOARD_BET, 2, '.', '');
+            }
+
+            return $existingVal !== null ? (string) $existingVal : null;
+        }
+
+        $parsed = $this->nullableDecimal($request->input('max_board_bet'));
+        if ($activeGroup === 'ROULETTE' && $parsed === null) {
+            return number_format(GameConfig::DEFAULT_ROULETTE_MAX_BOARD_BET, 2, '.', '');
+        }
+
+        return $parsed;
     }
 
     private function nullableDecimal(mixed $value): ?string

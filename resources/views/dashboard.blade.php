@@ -2,7 +2,7 @@
     {{-- Cage Dashboard Custom CSS --}}
     <style>
         .cage-dashboard-root {
-            background: #09131d;
+            background: transparent;
             min-height: calc(100vh - 70px);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
             margin: -24px;

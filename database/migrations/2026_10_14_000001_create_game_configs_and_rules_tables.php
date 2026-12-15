@@ -23,7 +23,7 @@ return new class extends Migration
                 $table->unsignedTinyInteger('burn_card')->default(0);
                 $table->string('roulette_type', 20)->nullable()->default('european');
                 $table->boolean('baccarat_6_commission')->default(1);
-                $table->decimal('max_board_bet', 12, 2)->default('2000');
+                $table->decimal('max_board_bet', 12, 2)->nullable();
 
                 // Roulette specific bet limit fields
                 $table->decimal('line_straightup_min', 12, 2)->nullable();

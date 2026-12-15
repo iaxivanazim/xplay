@@ -1,7 +1,7 @@
 <x-app-layout>
     <style>
         .meters-root {
-            background: #0b1118;
+            background: transparent;
             min-height: calc(100vh - 70px);
             margin: -24px;
             padding: 22px 26px 28px;
@@ -19,7 +19,7 @@
             color: #38bdf8;
         }
         .meters-eyebrow .sub-tag {
-            color: #64748b;
+            color: #94a3b8;
             font-weight: 500;
             margin-left: 6px;
         }
@@ -32,7 +32,7 @@
         }
         .meters-subtitle {
             font-size: 13px;
-            color: #64748b;
+            color: #94a3b8;
             margin-top: 4px;
         }
 
@@ -169,7 +169,7 @@
             font-weight: 600;
         }
         .tab-sub-name {
-            color: #64748b;
+            color: #94a3b8;
             font-size: 12px;
             margin-left: 6px;
         }
@@ -181,9 +181,9 @@
             gap: 10px;
             margin-top: 12px;
             padding-top: 12px;
-            border-top: 1px solid #16202d;
+            border-top: 1px solid #334155;
             font-size: 12px;
-            color: #64748b;
+            color: #94a3b8;
         }
         .meters-def-card {
             background: #0f1722;
