@@ -75,6 +75,59 @@
 
   // Distinct tabs list for tab filtering
   $roundTabs = collect($allBets)->pluck('tab_id')->unique()->filter()->values()->all();
+
+  // Resolve configured Roulette GameConfig Chip Preset for this board
+  $resolvedChipPreset = $chipPreset
+      ?? ($row['chip_preset'] ?? ($records['data'][0]['chip_preset'] ?? null));
+
+  if (!$resolvedChipPreset) {
+      $cfgId = $row['game_config_id'] ?? ($records['data'][0]['game_config_id'] ?? null);
+      if ($cfgId) {
+          $cfg = \App\Models\GameConfig::with(['gameType', 'chipPreset'])->find($cfgId);
+          if ($cfg && in_array(strtoupper((string) ($cfg->gameType?->code ?? '')), ['ROL', 'ROU'], true) && $cfg->chipPreset) {
+              $resolvedChipPreset = $cfg->chipPreset;
+          }
+      }
+  }
+
+  if (!$resolvedChipPreset) {
+      $tabCandidate = $row['resolved_tab_id'] ?? ($row['table_id'] ?? ($records['data'][0]['resolved_tab_id'] ?? ($records['data'][0]['table_id'] ?? null)));
+      if ($tabCandidate) {
+          $tabModel = \App\Models\Tab::find($tabCandidate);
+          if ($tabModel) {
+              $assigned = $tabModel->gameConfigs()
+                  ->with('chipPreset')
+                  ->whereHas('gameType', fn ($q) => $q->whereIn('code', ['ROL', 'ROU']))
+                  ->whereNotNull('chip_preset_id')
+                  ->orderByDesc('is_default')
+                  ->orderBy('game_configs.id')
+                  ->first();
+              $resolvedChipPreset = $assigned?->chipPreset;
+
+              if (!$resolvedChipPreset && $tabModel->game_config_id) {
+                  $primary = \App\Models\GameConfig::with(['gameType', 'chipPreset'])->find($tabModel->game_config_id);
+                  if ($primary && in_array(strtoupper((string) ($primary->gameType?->code ?? '')), ['ROL', 'ROU'], true)) {
+                      $resolvedChipPreset = $primary->chipPreset;
+                  }
+              }
+          }
+      }
+  }
+
+  if (!$resolvedChipPreset) {
+      $resolvedChipPreset = \App\Models\GameConfig::with('chipPreset')
+          ->whereHas('gameType', fn ($q) => $q->whereIn('code', ['ROL', 'ROU']))
+          ->whereNotNull('chip_preset_id')
+          ->orderByDesc('is_default')
+          ->orderByDesc('is_active')
+          ->orderBy('id')
+          ->first()
+          ?->chipPreset;
+  }
+
+  $boardLegendChipImg = $resolvedChipPreset instanceof \App\Models\Chip
+      ? \App\Models\Chip::imageUrl(1)
+      : ($resolvedChipPreset['chips'][0]['image'] ?? \App\Models\Chip::imageUrl(1));
 @endphp
 
 <div class="roulette-felt-container p-3 mb-4 rounded-3 text-white">
@@ -135,15 +188,7 @@
                title="{{ $callName }}">
             <span class="call-bet-label">{{ $callName }}</span>
             @if($hasBets)
-              <div class="chips-stack">
-                @foreach($callPlaced as $b)
-                  <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                        data-tab="{{ $b['tab_id'] ?? '' }}"
-                        title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }} ({{ !empty($b['is_win']) ? 'Won $' . number_format($b['win_amount'], 2) : 'Lost' }})">
-                    ${{ (int)$b['amount'] }}
-                  </span>
-                @endforeach
-              </div>
+              @include('history.partials.board_chips', ['bets' => $callPlaced, 'chipPreset' => $resolvedChipPreset])
             @endif
           </div>
         @endforeach
@@ -165,15 +210,7 @@
             <div class="winner-indicator"><i class="bi bi-star-fill text-warning"></i></div>
           @endif
           @if($hasZeroBets)
-            <div class="chips-stack">
-              @foreach($zeroBets as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }} ({{ !empty($b['is_win']) ? 'Won $' . number_format($b['win_amount'], 2) : 'Lost' }})">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => $zeroBets, 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
@@ -197,15 +234,7 @@
                   <div class="winner-indicator"><i class="bi bi-star-fill text-warning"></i></div>
                 @endif
                 @if($hasNBets)
-                  <div class="chips-stack">
-                    @foreach($nBets as $b)
-                      <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                            data-tab="{{ $b['tab_id'] ?? '' }}"
-                            title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }} ({{ !empty($b['is_win']) ? 'Won $' . number_format($b['win_amount'], 2) : 'Lost' }})">
-                        ${{ (int)$b['amount'] }}
-                      </span>
-                    @endforeach
-                  </div>
+                  @include('history.partials.board_chips', ['bets' => $nBets, 'chipPreset' => $resolvedChipPreset])
                 @endif
               </div>
             @endforeach
@@ -220,15 +249,7 @@
                  data-pos="COL_3" title="Column 3 (2 to 1)">
               <span class="column-text">2-1</span>
               @if($hasCol3Bets)
-                <div class="chips-stack">
-                  @foreach($col3Bets as $b)
-                    <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                          data-tab="{{ $b['tab_id'] ?? '' }}"
-                          title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                      ${{ (int)$b['amount'] }}
-                    </span>
-                  @endforeach
-                </div>
+                @include('history.partials.board_chips', ['bets' => $col3Bets, 'chipPreset' => $resolvedChipPreset])
               @endif
             </div>
           </div>
@@ -250,15 +271,7 @@
                   <div class="winner-indicator"><i class="bi bi-star-fill text-warning"></i></div>
                 @endif
                 @if($hasNBets)
-                  <div class="chips-stack">
-                    @foreach($nBets as $b)
-                      <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                            data-tab="{{ $b['tab_id'] ?? '' }}"
-                            title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }} ({{ !empty($b['is_win']) ? 'Won $' . number_format($b['win_amount'], 2) : 'Lost' }})">
-                        ${{ (int)$b['amount'] }}
-                      </span>
-                    @endforeach
-                  </div>
+                  @include('history.partials.board_chips', ['bets' => $nBets, 'chipPreset' => $resolvedChipPreset])
                 @endif
               </div>
             @endforeach
@@ -273,15 +286,7 @@
                  data-pos="COL_2" title="Column 2 (2 to 1)">
               <span class="column-text">2-1</span>
               @if($hasCol2Bets)
-                <div class="chips-stack">
-                  @foreach($col2Bets as $b)
-                    <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                          data-tab="{{ $b['tab_id'] ?? '' }}"
-                          title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                      ${{ (int)$b['amount'] }}
-                    </span>
-                  @endforeach
-                </div>
+                @include('history.partials.board_chips', ['bets' => $col2Bets, 'chipPreset' => $resolvedChipPreset])
               @endif
             </div>
           </div>
@@ -303,15 +308,7 @@
                   <div class="winner-indicator"><i class="bi bi-star-fill text-warning"></i></div>
                 @endif
                 @if($hasNBets)
-                  <div class="chips-stack">
-                    @foreach($nBets as $b)
-                      <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                            data-tab="{{ $b['tab_id'] ?? '' }}"
-                            title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }} ({{ !empty($b['is_win']) ? 'Won $' . number_format($b['win_amount'], 2) : 'Lost' }})">
-                        ${{ (int)$b['amount'] }}
-                      </span>
-                    @endforeach
-                  </div>
+                  @include('history.partials.board_chips', ['bets' => $nBets, 'chipPreset' => $resolvedChipPreset])
                 @endif
               </div>
             @endforeach
@@ -326,15 +323,7 @@
                  data-pos="COL_1" title="Column 1 (2 to 1)">
               <span class="column-text">2-1</span>
               @if($hasCol1Bets)
-                <div class="chips-stack">
-                  @foreach($col1Bets as $b)
-                    <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                          data-tab="{{ $b['tab_id'] ?? '' }}"
-                          title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                      ${{ (int)$b['amount'] }}
-                    </span>
-                  @endforeach
-                </div>
+                @include('history.partials.board_chips', ['bets' => $col1Bets, 'chipPreset' => $resolvedChipPreset])
               @endif
             </div>
           </div>
@@ -355,45 +344,21 @@
         <div class="outside-box flex-fill text-center py-2 position-relative {{ $d1Hit ? 'winning-outside-hit' : '' }}" data-pos="1-12">
           <span class="outside-label">1-12</span>
           @if($hasD1)
-            <div class="chips-stack">
-              @foreach($betsByPos['DOZEN_1'] as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }} ({{ !empty($b['is_win']) ? 'Won $' . number_format($b['win_amount'], 2) : 'Lost' }})">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => $betsByPos['DOZEN_1'], 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
         <div class="outside-box flex-fill text-center py-2 position-relative {{ $d2Hit ? 'winning-outside-hit' : '' }}" data-pos="13-24">
           <span class="outside-label">13-24</span>
           @if($hasD2)
-            <div class="chips-stack">
-              @foreach($betsByPos['DOZEN_2'] as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }} ({{ !empty($b['is_win']) ? 'Won $' . number_format($b['win_amount'], 2) : 'Lost' }})">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => $betsByPos['DOZEN_2'], 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
         <div class="outside-box flex-fill text-center py-2 position-relative {{ $d3Hit ? 'winning-outside-hit' : '' }}" data-pos="25-36">
           <span class="outside-label">25-36</span>
           @if($hasD3)
-            <div class="chips-stack">
-              @foreach($betsByPos['DOZEN_3'] as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }} ({{ !empty($b['is_win']) ? 'Won $' . number_format($b['win_amount'], 2) : 'Lost' }})">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => $betsByPos['DOZEN_3'], 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
@@ -428,15 +393,7 @@
         <div class="outside-box outside-pill flex-fill text-center py-2 position-relative {{ $lowHit ? 'winning-outside-hit' : '' }}" data-pos="1-18">
           <span class="outside-label">1-18</span>
           @if($hasLow)
-            <div class="chips-stack">
-              @foreach(($betsByPos['LOW_1_18'] ?? $betsByPos['1-18'] ?? []) as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => ($betsByPos['LOW_1_18'] ?? $betsByPos['1-18'] ?? []), 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
@@ -444,15 +401,7 @@
         <div class="outside-box outside-pill flex-fill text-center py-2 position-relative {{ $evenHit ? 'winning-outside-hit' : '' }}" data-pos="EVEN">
           <span class="outside-label">EVEN</span>
           @if($hasEven)
-            <div class="chips-stack">
-              @foreach($betsByPos['EVEN'] as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => $betsByPos['EVEN'], 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
@@ -460,15 +409,7 @@
         <div class="outside-box outside-pill flex-fill text-center py-2 position-relative {{ $redHit ? 'winning-outside-hit' : '' }}" data-pos="RED">
           <span class="diamond-icon red-diamond">♦</span>
           @if($hasRed)
-            <div class="chips-stack">
-              @foreach($betsByPos['RED'] as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => $betsByPos['RED'], 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
@@ -476,15 +417,7 @@
         <div class="outside-box outside-pill flex-fill text-center py-2 position-relative {{ $blackHit ? 'winning-outside-hit' : '' }}" data-pos="BLACK">
           <span class="diamond-icon black-diamond">♦</span>
           @if($hasBlack)
-            <div class="chips-stack">
-              @foreach($betsByPos['BLACK'] as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => $betsByPos['BLACK'], 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
@@ -492,15 +425,7 @@
         <div class="outside-box outside-pill flex-fill text-center py-2 position-relative {{ $oddHit ? 'winning-outside-hit' : '' }}" data-pos="ODD">
           <span class="outside-label">ODD</span>
           @if($hasOdd)
-            <div class="chips-stack">
-              @foreach($betsByPos['ODD'] as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => $betsByPos['ODD'], 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
@@ -508,22 +433,14 @@
         <div class="outside-box outside-pill flex-fill text-center py-2 position-relative {{ $highHit ? 'winning-outside-hit' : '' }}" data-pos="19-36">
           <span class="outside-label">19-36</span>
           @if($hasHigh)
-            <div class="chips-stack">
-              @foreach(($betsByPos['HIGH_19_36'] ?? $betsByPos['19-36'] ?? []) as $b)
-                <span class="casino-chip {{ !empty($b['is_win']) ? 'chip-win' : 'chip-lost' }}"
-                      data-tab="{{ $b['tab_id'] ?? '' }}"
-                      title="{{ $b['tab_id'] }}: ${{ number_format($b['amount'], 2) }}">
-                  ${{ (int)$b['amount'] }}
-                </span>
-              @endforeach
-            </div>
+            @include('history.partials.board_chips', ['bets' => ($betsByPos['HIGH_19_36'] ?? $betsByPos['19-36'] ?? []), 'chipPreset' => $resolvedChipPreset])
           @endif
         </div>
 
         {{-- Chip Selector Miniature Icon --}}
         <div class="chip-icon-btn d-flex align-items-center justify-content-center px-2">
           <div class="mini-chip-stack">
-            <span class="mini-chip-token"></span>
+            <img src="{{ $boardLegendChipImg }}" alt="Chip" class="board-mini-chip-img">
           </div>
         </div>
 
@@ -615,8 +532,8 @@
 
 /* Number Cells */
 .num-cell {
-  height: 48px;
-  line-height: 46px;
+  height: 58px;
+  line-height: 56px;
   border: 1px solid rgba(255, 255, 255, 0.65);
   cursor: pointer;
   transition: transform 0.15s ease;
@@ -657,7 +574,7 @@
   border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 4px;
   cursor: pointer;
-  min-height: 42px;
+  min-height: 48px;
 }
 .outside-pill {
   border-radius: 6px;
@@ -717,56 +634,95 @@
   background: rgba(0, 0, 0, 0.4);
   border-radius: 4px;
 }
-.mini-chip-token {
+.board-mini-chip-img {
   display: inline-block;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #f43f5e 30%, #881337 100%);
-  border: 2px dashed #ffffff;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.8);
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.8));
 }
 
-/* Casino Chip Overlay */
+/* Casino Chip Image Overlay */
 .chips-stack {
   position: absolute;
-  bottom: 2px;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   display: flex;
-  gap: 2px;
-  z-index: 5;
+  align-items: center;
+  justify-content: center;
+  z-index: 6;
   pointer-events: auto;
 }
-.casino-chip {
+.casino-chip.board-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.65rem;
-  font-weight: 800;
-  padding: 1px 4px;
-  border-radius: 12px;
-  min-width: 26px;
-  height: 18px;
-  border: 1.5px dashed #ffffff;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.9);
-  transition: transform 0.2s;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  transition: transform 0.2s ease, filter 0.2s ease;
+  cursor: pointer;
 }
-.casino-chip:hover {
-  transform: scale(1.35);
-  z-index: 20;
+.casino-chip.board-chip + .casino-chip.board-chip {
+  margin-left: -12px;
+}
+.board-chip-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  display: block;
+}
+.board-chip-val {
+  position: relative;
+  z-index: 2;
+  color: #111111;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  max-width: 64%;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.board-chip-val.is-mid {
+  font-size: 9px;
+}
+.board-chip-val.is-compact {
+  font-size: 7.5px;
+}
+.board-chip-mult {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  z-index: 3;
+  background: #eab308;
+  color: #111111;
+  border: 1px solid #111111;
+  border-radius: 8px;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+}
+.casino-chip.board-chip:hover {
+  transform: scale(1.42) translateY(-2px);
+  z-index: 30;
 }
 .chip-win {
-  background: radial-gradient(circle, #10b981 0%, #047857 100%);
-  border-color: #fef08a;
-  color: #ffffff;
-  box-shadow: 0 0 8px #10b981;
+  filter: drop-shadow(0 0 6px #10b981) drop-shadow(0 0 3px #fbbf24);
 }
 .chip-lost {
-  background: radial-gradient(circle, #4b5563 0%, #1f2937 100%);
-  border-color: rgba(255, 255, 255, 0.5);
-  color: #d1d5db;
-  opacity: 0.85;
+  opacity: 0.82;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85));
 }
 
 /* Legend chips */

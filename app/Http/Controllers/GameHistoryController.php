@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use App\Models\BaccaratHistory;
 use App\Models\AndarbaharHistory;
+use App\Models\Chip;
 use App\Models\RouletteHistory;
 use App\Models\GameConfig;
 use App\Models\GameTable;
@@ -42,11 +43,17 @@ class GameHistoryController extends Controller
             $normalizedGame = $this->gameMap[strtoupper($selectedGame)][2];
         }
 
+        $boardChipPreset = null;
+
         if ($selectedGame && $tableId) {
             $req = Request::create('', 'GET', $request->all());
             $response      = $this->buildTableHistoryResponse($req, $selectedGame, (int) $tableId, true);
             $records       = $response->getData(true);
             $selectedTable = GameTable::with('gameType')->find($tableId);
+            if ($normalizedGame) {
+                $boardChipPreset = $records['data'][0]['chip_preset']
+                    ?? $this->resolveChipPresetForHistory(null, (int) $tableId, $selectedTable?->id, $normalizedGame)?->toApiArray();
+            }
         }
 
         return view('history.index', compact(
@@ -55,7 +62,8 @@ class GameHistoryController extends Controller
             'records',
             'selectedTable',
             'selectedGame',
-            'normalizedGame'
+            'normalizedGame',
+            'boardChipPreset'
         ));
     }
 
@@ -497,6 +505,24 @@ class GameHistoryController extends Controller
         }
         $data = $query->orderBy('date_time', 'desc')->orderBy('id', 'desc')->get();
 
+        $presetCache = [];
+        $data = $data->map(function ($record) use ($normalizedGame, $id, &$presetCache) {
+            $cacheKey = ($record->game_config_id ?? 'null') . '|' . ($record->resolved_tab_id ?? 'null') . '|' . ($record->table_id ?? $id);
+            if (!array_key_exists($cacheKey, $presetCache)) {
+                $presetCache[$cacheKey] = $this->resolveChipPresetForHistory(
+                    $record->game_config_id ?? null,
+                    $record->table_id ?? $id,
+                    $record->resolved_tab_id ?? null,
+                    $normalizedGame
+                )?->toApiArray();
+            }
+
+            $payload = $record->toArray();
+            $payload['chip_preset'] = $presetCache[$cacheKey];
+
+            return $payload;
+        });
+
         // Get navigation list (distinct game_nos ordered by time) that match filters
         $gameNosQuery = $model::query();
         $applyCommonFilters($gameNosQuery);
@@ -559,6 +585,82 @@ class GameHistoryController extends Controller
     public function show(string $game, int $recordId)
     {
         $model = $this->resolveModel($game);
-        return response()->json($model::findOrFail($recordId));
+        $normalizedGame = $this->gameMap[strtoupper($game)][2];
+        $record = $model::findOrFail($recordId);
+
+        $chipPreset = $this->resolveChipPresetForHistory(
+            $record->game_config_id ?? null,
+            $record->table_id ?? null,
+            $record->resolved_tab_id ?? null,
+            $normalizedGame
+        );
+
+        $payload = $record->toArray();
+        $payload['chip_preset'] = $chipPreset?->toApiArray();
+
+        return response()->json($payload);
+    }
+
+    /**
+     * Resolve the configured Chip Preset for the record/tab/game-type board.
+     */
+    private function resolveChipPresetForHistory(
+        ?int $gameConfigId,
+        mixed $tableOrTabId,
+        ?int $resolvedTabId,
+        string $normalizedGame
+    ): ?Chip {
+        $expectedCodes = $this->expectedGameCodes($normalizedGame);
+        if (empty($expectedCodes)) {
+            return null;
+        }
+
+        if ($gameConfigId) {
+            $cfg = GameConfig::with(['gameType', 'chipPreset'])->find($gameConfigId);
+            if ($this->configMatchesGame($cfg, $normalizedGame) && $cfg?->chipPreset) {
+                return $cfg->chipPreset;
+            }
+        }
+
+        $tabIdCandidate = $resolvedTabId ?? (is_numeric($tableOrTabId) ? (int) $tableOrTabId : null);
+        if ($tabIdCandidate) {
+            $tab = Tab::find($tabIdCandidate);
+            if ($tab) {
+                $assignedConfig = $tab->gameConfigs()
+                    ->with(['gameType', 'chipPreset'])
+                    ->whereHas('gameType', fn ($q) => $q->whereIn('code', $expectedCodes))
+                    ->whereNotNull('chip_preset_id')
+                    ->orderByDesc('is_default')
+                    ->orderByDesc('is_active')
+                    ->orderBy('game_configs.id')
+                    ->first();
+                if ($assignedConfig?->chipPreset) {
+                    return $assignedConfig->chipPreset;
+                }
+
+                if ($tab->game_config_id) {
+                    $primary = GameConfig::with(['gameType', 'chipPreset'])->find($tab->game_config_id);
+                    if ($this->configMatchesGame($primary, $normalizedGame) && $primary?->chipPreset) {
+                        return $primary->chipPreset;
+                    }
+                }
+            }
+        }
+
+        if (is_numeric($tableOrTabId)) {
+            $cfgByTable = GameConfig::with(['gameType', 'chipPreset'])->find((int) $tableOrTabId);
+            if ($this->configMatchesGame($cfgByTable, $normalizedGame) && $cfgByTable?->chipPreset) {
+                return $cfgByTable->chipPreset;
+            }
+        }
+
+        return GameConfig::with(['gameType', 'chipPreset'])
+            ->whereHas('gameType', fn ($q) => $q->whereIn('code', $expectedCodes))
+            ->whereNotNull('chip_preset_id')
+            ->orderByDesc('is_default')
+            ->orderByDesc('is_active')
+            ->orderBy('id')
+            ->first()
+            ?->chipPreset;
     }
 }

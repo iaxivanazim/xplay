@@ -336,6 +336,8 @@ const historyModalConfig = {
   initialGameNo: @json($records['game_no'] ?? null),
   initialRows: @json($records['data'] ?? []),
   allGameNos: @json($records['all_game_nos'] ?? []),
+  chipPreset: @json($boardChipPreset ?? null),
+  chipImages: @json(\App\Models\Chip::imageUrls()),
 };
 
 const modalNavState = {
@@ -747,8 +749,130 @@ function renderCards(cards) {
   return html || '<span class="text-muted">—</span>';
 }
 
+// ── Preset Chip Breakdown Helpers for Board Display ─────────────────────────
+function formatChipAmountText(val) {
+  if (val === null || val === undefined || val === '') return '—';
+  const num = Number(val);
+  if (Number.isNaN(num)) return String(val);
+  const fixed = num.toFixed(2);
+  return fixed.includes('.') ? fixed.replace(/\.?0+$/, '') : fixed;
+}
+
+function extractModalPresetDenominations(preset) {
+  if (!preset || !Array.isArray(preset.chips)) return [];
+  const denoms = [];
+  preset.chips.forEach(entry => {
+    const pos = parseInt(entry.position, 10);
+    const num = Number(entry.value);
+    if (pos >= 1 && pos <= 5 && num > 0) {
+      const image = entry.image || historyModalConfig.chipImages[pos] || historyModalConfig.chipImages[1];
+      denoms.push({
+        position: pos,
+        image,
+        value: formatChipAmountText(num),
+        numeric: num,
+        cents: Math.round(num * 100),
+      });
+    }
+  });
+  denoms.sort((a, b) => (b.cents - a.cents) || (b.position - a.position));
+  return denoms;
+}
+
+function greedyModalChipBreakdown(targetCents, denoms, limit = 16) {
+  let remaining = targetCents;
+  const items = [];
+  for (const d of denoms) {
+    while (remaining >= d.cents) {
+      items.push(d);
+      remaining -= d.cents;
+      if (items.length >= limit) {
+        return { items, remaining };
+      }
+    }
+  }
+  return { items, remaining };
+}
+
+function findExactModalChipBreakdown(targetCents, denoms, maxChips = 10) {
+  let best = null;
+  function dfs(startIdx, remaining, current) {
+    if (remaining === 0) {
+      if (!best || current.length < best.length) {
+        best = [...current];
+      }
+      return;
+    }
+    if (current.length >= maxChips || (best && current.length + 1 >= best.length)) {
+      return;
+    }
+    for (let i = startIdx; i < denoms.length; i++) {
+      const coin = denoms[i];
+      if (coin.cents > remaining) continue;
+      if (coin.cents * (maxChips - current.length) < remaining) break;
+      current.push(coin);
+      dfs(i, remaining - coin.cents, current);
+      current.pop();
+    }
+  }
+  dfs(0, targetCents, []);
+  return best;
+}
+
+function breakdownBetAmountToPresetChips(amount, preset) {
+  const numeric = Number(amount || 0);
+  if (!(numeric > 0)) return [];
+
+  const denoms = extractModalPresetDenominations(preset);
+  if (!denoms.length) {
+    return [{
+      position: 1,
+      image: historyModalConfig.chipImages[1] || '',
+      value: formatChipAmountText(numeric),
+      numeric,
+      count: 1,
+    }];
+  }
+
+  const targetCents = Math.round(numeric * 100);
+  let { items, remaining } = greedyModalChipBreakdown(targetCents, denoms);
+
+  if (remaining > 0) {
+    const exact = findExactModalChipBreakdown(targetCents, denoms);
+    if (exact) {
+      items = exact;
+    } else {
+      const smallest = denoms[denoms.length - 1];
+      if (!items.length || remaining >= Math.round(smallest.cents / 2)) {
+        items.push(smallest);
+      }
+    }
+  }
+
+  if (items.length <= 4) {
+    return items.map(item => ({ ...item, count: 1 }));
+  }
+
+  const grouped = [];
+  const map = new Map();
+  items.forEach(item => {
+    const key = `${item.position}:${item.value}`;
+    if (!map.has(key)) {
+      const entry = { ...item, count: 0 };
+      map.set(key, entry);
+      grouped.push(entry);
+    }
+    map.get(key).count += 1;
+  });
+  return grouped;
+}
+
 // ── 156-Position Roulette Visual Modal Board Renderer ─────────────────────────
 function renderRouletteDetail(d, fmt) {
+  const activePreset = d.chip_preset || historyModalConfig.chipPreset || null;
+  const miniChipImg = (activePreset && activePreset.chips && activePreset.chips[0] && activePreset.chips[0].image)
+    || historyModalConfig.chipImages[1]
+    || '';
   const winNum = (d.winning_number !== undefined && d.winning_number !== null) ? parseInt(d.winning_number) : null;
   const winCol = (d.winning_colour || '').toLowerCase();
   const colBadge = winCol === 'red' ? 'danger' : (winCol === 'black' ? 'dark border border-secondary' : 'success');
@@ -811,16 +935,25 @@ function renderRouletteDetail(d, fmt) {
   const row2 = [2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35];
   const row3 = [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34];
 
-  // Helper to render placed chips
+  // Helper to render placed chips using ONLY configured chip preset images and values
   const renderChips = idx => {
     const arr = betsByPos[idx] || [];
     if (!arr.length) return '';
     return arr.map(b => {
       const isWin = b.is_win;
       const chipCls = isWin ? 'chip-win-glow' : 'chip-lost-dark';
-      return `<span class="r-chip ${chipCls}" title="${b.label || ('Pos #' + idx)}: $${fmt(b.amount)} (${isWin ? 'Won $' + fmt(b.win_amount) : 'Lost'})">
-        $${parseInt(b.amount)}
-      </span>`;
+      const tooltip = escapeHtml(`${b.label || ('Pos #' + idx)}: $${fmt(b.amount)} (${isWin ? 'Won $' + fmt(b.win_amount) : 'Lost'})`);
+      const tokens = breakdownBetAmountToPresetChips(b.amount, activePreset);
+      return tokens.map(tok => {
+        const valStr = String(tok.value ?? '');
+        const sizeCls = valStr.length >= 5 ? 'is-compact' : (valStr.length >= 4 ? 'is-mid' : '');
+        const countBadge = tok.count > 1 ? `<span class="r-chip-mult">&times;${tok.count}</span>` : '';
+        return `<span class="r-chip ${chipCls}" title="${tooltip}">
+          <img src="${escapeHtml(tok.image)}" alt="Chip ${escapeHtml(valStr)}" class="r-chip-img">
+          <span class="r-chip-val ${sizeCls}">${escapeHtml(valStr)}</span>
+          ${countBadge}
+        </span>`;
+      }).join('');
     }).join('');
   };
 
@@ -975,6 +1108,7 @@ function renderRouletteDetail(d, fmt) {
             <i class="bi bi-bullseye me-1"></i><span id="lblTogglePosDots">${dotsLabelText}</span>
           </button>
           <span class="badge bg-dark border border-secondary text-secondary small">Reference: 156 Physical Bet Coordinates</span>
+          ${activePreset ? `<span class="badge bg-dark border border-warning text-warning small"><i class="bi bi-coin me-1"></i>${escapeHtml(activePreset.preset_name)}</span>` : ''}
         </div>
         <div class="d-flex align-items-center gap-3 small text-secondary">
           <span><span class="legend-chip legend-chip-win me-1"></span> Winning Bet</span>
@@ -1131,7 +1265,7 @@ function renderRouletteDetail(d, fmt) {
             </div>
           </div>
           <div class="r-icon-placeholder d-flex align-items-center justify-content-center px-2">
-            <span class="mini-chip-token"></span>
+            <img src="${escapeHtml(miniChipImg)}" alt="Chip" class="r-mini-chip-img">
           </div>
         </div>
 
@@ -1214,8 +1348,8 @@ function toggleRoulettePosDots() {
   position: relative;
 }
 .r-num-cell {
-  height: 44px;
-  line-height: 42px;
+  height: 54px;
+  line-height: 52px;
   border: 1px solid rgba(255,255,255,0.65);
   font-size: 1.35rem;
   font-family: Georgia, serif;
@@ -1244,7 +1378,7 @@ function toggleRoulettePosDots() {
   font-weight: 700;
   font-size: 1.05rem;
   color: #fff;
-  min-height: 38px;
+  min-height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1256,13 +1390,12 @@ function toggleRoulettePosDots() {
   background: rgba(0, 0, 0, 0.4);
   border-radius: 4px;
 }
-.mini-chip-token {
+.r-mini-chip-img {
   display: inline-block;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #f43f5e 30%, #881337 100%);
-  border: 2px dashed #ffffff;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.8));
 }
 
 /* Purple Position Dots matching the reference image */
@@ -1307,38 +1440,77 @@ function toggleRoulettePosDots() {
   vertical-align: middle;
 }
 
-/* Casino Chip Overlay */
+/* Casino Chip Image Overlay */
 .r-chip {
-  min-width: 26px;
-  height: 20px;
-  border-radius: 10px;
-  border: 1.5px dashed #ffffff;
-  font-size: 10px;
-  font-weight: 800;
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.9);
-  padding: 0 4px;
+  padding: 0;
   z-index: 15;
-  transition: transform 0.2s;
+  transition: transform 0.2s ease, filter 0.2s ease;
   cursor: pointer;
 }
+.r-chip + .r-chip {
+  margin-left: -12px;
+}
+.r-chip-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  display: block;
+}
+.r-chip-val {
+  position: relative;
+  z-index: 2;
+  color: #111111;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  max-width: 64%;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.r-chip-val.is-mid {
+  font-size: 9px;
+}
+.r-chip-val.is-compact {
+  font-size: 7.5px;
+}
+.r-chip-mult {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  z-index: 3;
+  background: #eab308;
+  color: #111111;
+  border: 1px solid #111111;
+  border-radius: 8px;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+}
 .r-chip:hover {
-  transform: scale(1.4);
-  z-index: 30;
+  transform: scale(1.42) translateY(-2px);
+  z-index: 35;
 }
 .chip-win-glow {
-  background: radial-gradient(circle, #10b981 0%, #047857 100%);
-  border-color: #fef08a;
-  color: #ffffff;
-  box-shadow: 0 0 10px #10b981;
+  filter: drop-shadow(0 0 6px #10b981) drop-shadow(0 0 3px #fbbf24);
 }
 .chip-lost-dark {
-  background: radial-gradient(circle, #4b5563 0%, #1f2937 100%);
-  border-color: rgba(255,255,255,0.7);
-  color: #f3f4f6;
-  opacity: 0.9;
+  opacity: 0.82;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85));
 }
 
 /* Winning Pocket Cell Glow */
