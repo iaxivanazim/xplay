@@ -164,31 +164,13 @@
                         </div>
 
                         {{-- Live chip preview --}}
-                        <div class="col-md-8">
-                            <div class="row text-center align-items-center" id="chipPreview">
-                                @foreach ($colors as $i => $color)
-                                    <div class="col-auto">
-                                        <div class="casino-chip chip-{{ $color }}"
-                                            style="width:60px; height:60px;">
-                                            <span class="chip-preview-val text-white fw-bold" style="font-size:14px;">
-                                                {{ $preset?->chipPreset?->{'chip_' . ($i + 1) . '_value'} ?? '—' }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                @endforeach
-                                <div class="col-auto px-2">
-                                    <div
-                                        style="width:1px; height:60px; background:linear-gradient(to bottom, transparent, #ffc107, transparent);">
-                                    </div>
-                                </div>
-                                <div class="col-auto text-center">
-                                    <label class="text-warning small d-block"
-                                        style="letter-spacing:0.05em;">BASE</label>
-                                    <span id="basePreview" class="text-white fw-bold">
-                                        {{ $preset?->chipPreset?->base_value ?? '—' }}
-                                    </span>
-                                </div>
-                            </div>
+                        <div class="col-md-8 d-flex justify-content-md-start">
+                            @include('chips.partials.preset_preview', [
+                                'chip' => $preset?->chipPreset,
+                                'size' => 60,
+                                'fontSize' => 11,
+                                'interactive' => true,
+                            ])
                         </div>
                     </div>
                 </div>

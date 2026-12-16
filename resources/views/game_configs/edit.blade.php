@@ -81,6 +81,9 @@
                         </div>
                     </div>
 
+                    {{-- Chip Preset Selector --}}
+                    @include('game_configs.partials.chip_preset_selector', ['chipPresets' => $chipPresets, 'gameConfig' => $gameConfig])
+
                     {{-- Roulette Specific --}}
                     @if(in_array($gameConfig->gameType?->code, ['ROL', 'ROU']))
                     <div id="roulette_settings" class="card border-0 mb-4" style="background:#111; box-shadow: 0 0 25px rgba(255,215,0,0.05);">

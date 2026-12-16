@@ -374,27 +374,12 @@
                                 <div class="text-warning small mb-2 fw-bold" style="letter-spacing:0.05em; font-size:10px;">
                                     {{ strtoupper($chip->preset_name) }}
                                 </div>
-                                <div class="d-flex align-items-center gap-1 flex-wrap justify-content-center">
-                                    @foreach ($colors as $i => $color)
-                                        @php $val = $chip->{'chip_'.($i+1).'_value'}; @endphp
-                                        <div class="text-center">
-                                            <div class="casino-chip chip-{{ $color }}"
-                                                style="width:44px; height:44px; font-size:10px; border-width:2px;">
-                                                <span class="text-white fw-bold"
-                                                    style="font-size:10px;">{{ $val }}</span>
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                    <div
-                                        style="width:1px; height:44px; background:linear-gradient(to bottom, transparent, #ffc107, transparent); margin:0 6px;">
-                                    </div>
-                                    <div class="text-center">
-                                        <div class="text-warning" style="font-size:9px; letter-spacing:0.05em;">BASE
-                                        </div>
-                                        <div class="text-white fw-bold" style="font-size:13px;">
-                                            {{ $chip->base_value }}</div>
-                                    </div>
-                                </div>
+                                @include('chips.partials.preset_preview', [
+                                    'chip' => $chip,
+                                    'size' => 44,
+                                    'fontSize' => 10,
+                                    'interactive' => false,
+                                ])
                             @else
                                 <span class="text-muted small fst-italic">No chip preset</span>
                             @endif

@@ -85,6 +85,9 @@
                         </div>
                     </div>
 
+                    {{-- Chip Preset Selector --}}
+                    @include('game_configs.partials.chip_preset_selector', ['chipPresets' => $chipPresets, 'gameConfig' => null])
+
                     {{-- Game Type Specific Settings Card --}}
                     {{-- Roulette Specific --}}
                     <div id="roulette_settings" class="card border-0 mb-4 d-none" style="background:#111; box-shadow: 0 0 25px rgba(255,215,0,0.05);">

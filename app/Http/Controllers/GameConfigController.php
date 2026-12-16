@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Chip;
 use App\Models\GameConfig;
 use App\Models\GameConfigPayoutRule;
 use App\Models\GameType;
@@ -14,7 +15,7 @@ class GameConfigController extends Controller
 {
     public function index(Request $request)
     {
-        $query = GameConfig::with(['gameType', 'payoutRules.payoutRule', 'tabs'])
+        $query = GameConfig::with(['gameType', 'chipPreset', 'payoutRules.payoutRule', 'tabs'])
             ->withCount('tabs');
 
         if ($request->filled('game_type_id')) {
@@ -42,7 +43,8 @@ class GameConfigController extends Controller
     public function create()
     {
         $gameTypes = GameType::where('status', 1)->get();
-        return view('game_configs.create', compact('gameTypes'));
+        $chipPresets = Chip::where('status', 1)->orderBy('preset_name')->get();
+        return view('game_configs.create', compact('gameTypes', 'chipPresets'));
     }
 
     public function store(Request $request)
@@ -65,14 +67,18 @@ class GameConfigController extends Controller
 
     public function edit(GameConfig $gameConfig)
     {
-        $gameConfig->load(['gameType', 'payoutRules.payoutRule']);
+        $gameConfig->load(['gameType', 'chipPreset', 'payoutRules.payoutRule']);
         $gameTypes = GameType::where('status', 1)->get();
+        $chipPresets = Chip::where('status', 1)
+            ->when($gameConfig->chip_preset_id, fn ($q) => $q->orWhere('id', $gameConfig->chip_preset_id))
+            ->orderBy('preset_name')
+            ->get();
 
         // Payout rules for this game type
         $payoutRules = PayoutRule::where('game_type_id', $gameConfig->game_type_id)->get();
         $savedRules = $gameConfig->payoutRules->keyBy('payout_id');
 
-        return view('game_configs.edit', compact('gameConfig', 'gameTypes', 'payoutRules', 'savedRules'));
+        return view('game_configs.edit', compact('gameConfig', 'gameTypes', 'chipPresets', 'payoutRules', 'savedRules'));
     }
 
     public function update(Request $request, GameConfig $gameConfig)
@@ -156,6 +162,7 @@ class GameConfigController extends Controller
         $rules = [
             'name'                   => 'required|string|max:255|unique:game_configs,name' . ($gameConfig ? ',' . $gameConfig->id : ''),
             'device_ip'              => 'nullable|string|max:45',
+            'chip_preset_id'         => 'nullable|exists:chips,id',
             'min_bet'                => ['required', new PipeSeparatedNumbers],
             'max_bet'                => ['required', new PipeSeparatedNumbers],
             'burn_card'              => 'nullable|integer|min:0',
@@ -266,6 +273,7 @@ class GameConfigController extends Controller
         $attributes = [
             'name'                   => $request->name,
             'device_ip'              => $request->device_ip,
+            'chip_preset_id'         => $request->filled('chip_preset_id') ? (int) $request->chip_preset_id : null,
             'min_bet'                => $request->min_bet,
             'max_bet'                => $request->max_bet,
             'burn_card'              => $request->burn_card ?? 0,

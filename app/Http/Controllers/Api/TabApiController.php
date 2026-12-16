@@ -24,7 +24,7 @@ class TabApiController extends Controller
      */
     public function index()
     {
-        $tabs = Tab::with(['gameConfig.gameType', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'statusRecord'])
+        $tabs = Tab::with(['gameConfig.gameType', 'gameConfig.chipPreset', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'gameConfigs.chipPreset', 'statusRecord'])
             ->where('status', 1)
             ->get();
 
@@ -49,7 +49,7 @@ class TabApiController extends Controller
      */
     public function show($id)
     {
-        $tab = Tab::with(['gameConfig.gameType', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'statusRecord'])
+        $tab = Tab::with(['gameConfig.gameType', 'gameConfig.chipPreset', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'gameConfigs.chipPreset', 'statusRecord'])
             ->findOrFail($id);
 
         return response()->json([
@@ -65,7 +65,7 @@ class TabApiController extends Controller
     public function byMac($mac)
     {
         $cleanMac = strtoupper(str_replace('-', ':', $mac));
-        $tab = Tab::with(['gameConfig.gameType', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'statusRecord'])
+        $tab = Tab::with(['gameConfig.gameType', 'gameConfig.chipPreset', 'gameConfig.payoutRules.payoutRule', 'gameConfigs.gameType', 'gameConfigs.chipPreset', 'statusRecord'])
             ->where('active_mac', $cleanMac)
             ->first();
 
@@ -211,8 +211,10 @@ class TabApiController extends Controller
     {
         $tab = Tab::with([
             'gameConfig.gameType',
+            'gameConfig.chipPreset',
             'gameConfig.payoutRules.payoutRule',
             'gameConfigs.gameType',
+            'gameConfigs.chipPreset',
             'gameConfigs.payoutRules.payoutRule',
             'statusRecord',
         ])->findOrFail($id);
@@ -268,7 +270,7 @@ class TabApiController extends Controller
      */
     public function restore(Request $request, $id)
     {
-        $tab = Tab::with(['statusRecord', 'currentSession', 'gameConfig.gameType', 'gameConfig.payoutRules.payoutRule'])->findOrFail($id);
+        $tab = Tab::with(['statusRecord', 'currentSession', 'gameConfig.gameType', 'gameConfig.chipPreset', 'gameConfig.payoutRules.payoutRule'])->findOrFail($id);
         $status = $tab->statusRecord;
 
         if (!$status) {
@@ -312,6 +314,8 @@ class TabApiController extends Controller
                     'name'                   => $tab->gameConfig?->name,
                     'game_type'              => $tab->gameConfig?->gameType?->name,
                     'game_code'              => $tab->gameConfig?->gameType?->code,
+                    'chip_preset_id'         => $tab->gameConfig?->chip_preset_id,
+                    'chip_preset'            => $tab->gameConfig?->chipPreset?->toApiArray(),
                     'baccarat_6_commission'  => $tab->gameConfig ? (bool) $tab->gameConfig->baccarat_6_commission : null,
                     'max_board_bet'          => $tab->gameConfig?->max_board_bet,
                     'andar_bahar_game_count' => $tab->gameConfig?->andar_bahar_game_count,

@@ -108,29 +108,13 @@
                         </div>
 
                         {{-- Live chip preview --}}
-                        <div class="col-md-8">
-                            <div class="row text-center align-items-center" id="chipPreview">
-                                @php $colors = ['red','blue','green','purple','gold']; @endphp
-                                @for ($i = 0; $i < 5; $i++)
-                                    <div class="col-auto">
-                                        <div class="casino-chip chip-{{ $colors[$i] }}"
-                                            style="width:60px; height:60px;">
-                                            <span class="chip-preview-val text-white fw-bold"
-                                                style="font-size:14px;">—</span>
-                                        </div>
-                                    </div>
-                                @endfor
-                                <div class="col-auto px-2">
-                                    <div
-                                        style="width:1px; height:60px; background: linear-gradient(to bottom, transparent, #ffc107, transparent);">
-                                    </div>
-                                </div>
-                                <div class="col-auto text-center">
-                                    <label class="text-warning small d-block"
-                                        style="letter-spacing:0.05em;">BASE</label>
-                                    <span id="basePreview" class="text-white fw-bold">—</span>
-                                </div>
-                            </div>
+                        <div class="col-md-8 d-flex justify-content-md-start">
+                            @include('chips.partials.preset_preview', [
+                                'chip' => null,
+                                'size' => 60,
+                                'fontSize' => 11,
+                                'interactive' => true,
+                            ])
                         </div>
                     </div>
                 </div>

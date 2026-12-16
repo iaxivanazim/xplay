@@ -17,7 +17,7 @@ class GameConfigApiController extends Controller
      */
     public function index(): JsonResponse
     {
-        $configs = GameConfig::with(['gameType:id,name,code', 'payoutRules.payoutRule'])
+        $configs = GameConfig::with(['gameType:id,name,code', 'chipPreset', 'payoutRules.payoutRule'])
             ->get()
             ->map(fn (GameConfig $cfg) => $cfg->toApiArray());
 
@@ -34,7 +34,7 @@ class GameConfigApiController extends Controller
      */
     public function show(Request $request, $id): JsonResponse
     {
-        $config = GameConfig::with(['gameType:id,name,code', 'payoutRules.payoutRule'])->find($id);
+        $config = GameConfig::with(['gameType:id,name,code', 'chipPreset', 'payoutRules.payoutRule'])->find($id);
 
         if (!$config) {
             return $this->configNotFoundResponse($id);

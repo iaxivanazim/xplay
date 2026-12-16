@@ -18,12 +18,11 @@
             <div class="col-md-2">
 
             <div class="casino-chip">
-
+                <img src="{{ \App\Models\Chip::imageUrl($i) }}" alt="Chip {{ $i }}" class="casino-chip-img">
                 <input type="number"
                     name="chip_{{$i}}_value"
-                    value="{{$chip->{'chip_'.$i.'_value'} ?? 0}}"
+                    value="{{\App\Models\Chip::formatDisplayValue($chip->{'chip_'.$i.'_value'} ?? 0)}}"
                     class="chip-input">
-
             </div>
 
             <p class="mt-2">

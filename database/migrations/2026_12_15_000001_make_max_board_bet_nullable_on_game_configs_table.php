@@ -26,7 +26,7 @@ return new class extends Migration
                 DB::table('game_configs')
                     ->whereIn('game_type_id', $rouletteTypeIds)
                     ->whereNull('max_board_bet')
-                    ->update(['max_board_bet' => 2000.00]);
+                    ->update(['max_board_bet' => 121600.00]);
             }
         }
     }
@@ -39,10 +39,10 @@ return new class extends Migration
         if (Schema::hasTable('game_configs') && Schema::hasColumn('game_configs', 'max_board_bet')) {
             DB::table('game_configs')
                 ->whereNull('max_board_bet')
-                ->update(['max_board_bet' => 2000.00]);
+                ->update(['max_board_bet' => 121600.00]);
 
             Schema::table('game_configs', function (Blueprint $table) {
-                $table->decimal('max_board_bet', 12, 2)->default('2000')->nullable(false)->change();
+                $table->decimal('max_board_bet', 12, 2)->default('121600')->nullable(false)->change();
             });
         }
     }

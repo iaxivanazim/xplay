@@ -382,7 +382,17 @@ placeholder="Multiplier">
             title: 'Access Denied',
             text: 'You do not have permission to perform this action.'
         }).then(() => location.reload(true));
+        return;
     }
+
+    const errors = xhr.responseJSON?.errors
+        ? Object.values(xhr.responseJSON.errors).flat().join('\n')
+        : (xhr.responseJSON?.message || 'Unable to save chip preset.');
+    Swal.fire({
+        icon: 'error',
+        title: 'Validation Error',
+        text: errors
+    });
 });
     });
 
@@ -470,21 +480,47 @@ console.log('Selected game type code:', code);
     });
 
     // ── Chip preset preview ───────────────────────────────────────────────
-    if (chipPresetSelect) chipPresetSelect.addEventListener('change', function() {
-        const opt = this.options[this.selectedIndex];
+    function formatChipDisplay(val) {
+        if (val === undefined || val === null || val === '') return '—';
+        const num = Number(val);
+        return Number.isNaN(num) ? String(val) : String(num);
+    }
+
+    function updateChipPresetPreview(selectEl) {
+        if (!selectEl) return;
+        const opt = selectEl.options[selectEl.selectedIndex];
+        if (!opt) return;
         const chips = JSON.parse(opt.dataset.chips || '[]');
-        const base = opt.dataset.base || '—';
+        const base = formatChipDisplay(opt.dataset.base);
 
         document.querySelectorAll('.chip-preview-val').forEach((el, i) => {
-            el.textContent = chips[i] !== undefined ? chips[i] : '—';
+            el.textContent = chips[i] !== undefined ? formatChipDisplay(chips[i]) : '—';
         });
-        document.getElementById('basePreview').textContent = base;
-    });
+        const basePreview = document.getElementById('basePreview');
+        if (basePreview) {
+            basePreview.textContent = base;
+        }
+    }
+
+    if (chipPresetSelect) {
+        chipPresetSelect.addEventListener('change', function() {
+            updateChipPresetPreview(this);
+        });
+        if (chipPresetSelect.value) {
+            updateChipPresetPreview(chipPresetSelect);
+        }
+    }
 
     // ── Felt color label ──────────────────────────────────────────────────
-    document.getElementById('feltColor').addEventListener('input', function() {
-        document.getElementById('feltColorLabel').textContent = this.value;
-    });
+    const feltColorEl = document.getElementById('feltColor');
+    if (feltColorEl) {
+        feltColorEl.addEventListener('input', function() {
+            const label = document.getElementById('feltColorLabel');
+            if (label) {
+                label.textContent = this.value;
+            }
+        });
+    }
 
     // ── Load payout rules via AJAX ────────────────────────────────────────
     function loadPayoutRules(gameTypeId) {

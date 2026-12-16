@@ -145,6 +145,14 @@
                                             </div>
                                         @endif
                                         <div>
+                                            <span class="text-white-50"><i class="bi bi-coin me-1"></i>Chip Preset:</span>
+                                            @if($cfg->chipPreset)
+                                                <span class="text-warning fw-semibold">{{ $cfg->chipPreset->preset_name }}</span>
+                                            @else
+                                                <span class="text-secondary">None</span>
+                                            @endif
+                                        </div>
+                                        <div>
                                             <span class="text-white-50"><i class="bi bi-tablet me-1"></i>Assigned Tabs:</span>
                                             <span class="badge bg-dark border border-secondary text-white">{{ $cfg->tabs_count ?? $cfg->tabs->count() }}</span>
                                         </div>
@@ -189,6 +197,21 @@
                                     </form>
                                 </div>
                             </div>
+
+                            {{-- Chip Preset Visual Strip --}}
+                            @if($cfg->chipPreset)
+                                <div class="mt-3 pt-3 border-top border-dark d-flex align-items-center flex-wrap gap-3">
+                                    <span class="text-white-50 small">
+                                        <i class="bi bi-coin me-1 text-warning"></i>Chips:
+                                    </span>
+                                    @include('chips.partials.preset_preview', [
+                                        'chip' => $cfg->chipPreset,
+                                        'size' => 48,
+                                        'fontSize' => 10,
+                                        'interactive' => false,
+                                    ])
+                                </div>
+                            @endif
 
                             {{-- Bet Limits pills --}}
                             @php

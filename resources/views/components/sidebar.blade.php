@@ -32,6 +32,13 @@
         </li>
 
         <li class="nav-item">
+            <a href="{{ route('chips.index') }}" class="nav-link {{ request()->routeIs('chips*') ? 'active' : '' }}">
+                <i class="bi bi-coin"></i>
+                <span class="link-text">Chip Presets</span>
+            </a>
+        </li>
+
+        <li class="nav-item">
             <a href="/history" class="nav-link">
                 <i class="bi bi-clock-history"></i>
                 <span class="link-text">History</span>

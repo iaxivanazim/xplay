@@ -12,6 +12,7 @@ class GameConfig extends Model
         'name',
         'device_ip',
         'game_type_id',
+        'chip_preset_id',
         'min_bet',
         'max_bet',
         'burn_card',
@@ -51,6 +52,7 @@ class GameConfig extends Model
 
     protected $casts = [
         'game_type_id'           => 'integer',
+        'chip_preset_id'         => 'integer',
         'burn_card'              => 'integer',
         'is_active'              => 'boolean',
         'is_default'             => 'boolean',
@@ -85,7 +87,7 @@ class GameConfig extends Model
         'andar_bahar_game_count' => 'integer',
     ];
 
-    public const DEFAULT_ROULETTE_MAX_BOARD_BET = 2000.00;
+    public const DEFAULT_ROULETTE_MAX_BOARD_BET = 121600.00;
 
     protected static function booted(): void
     {
@@ -257,6 +259,11 @@ class GameConfig extends Model
         return $this->belongsTo(GameType::class, 'game_type_id');
     }
 
+    public function chipPreset()
+    {
+        return $this->belongsTo(Chip::class, 'chip_preset_id');
+    }
+
     public function payoutRules()
     {
         return $this->hasMany(GameConfigPayoutRule::class, 'game_config_id');
@@ -354,8 +361,10 @@ class GameConfig extends Model
             'id'                     => $this->id,
             'name'                   => $this->name,
             'game_type_id'           => (int) $this->game_type_id,
+            'chip_preset_id'         => $this->chip_preset_id !== null ? (int) $this->chip_preset_id : null,
             'game_type'              => $this->gameType?->name,
             'game_code'              => $this->gameType?->code,
+            'chip_preset'            => $this->chipPreset?->toApiArray(),
             'device_ip'              => $this->device_ip,
             'min_bet'                => $this->min_bet,
             'max_bet'                => $this->max_bet,
