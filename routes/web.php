@@ -52,6 +52,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/dashboard/tab/{id}/cashout',      [DashboardController::class, 'cashout'])->name('dashboard.tab.cashout');
     Route::post('/dashboard/tab/{id}/toggle-lock',  [DashboardController::class, 'toggleLock'])->name('dashboard.tab.toggle-lock');
     Route::post('/dashboard/tab/{id}/assign-config', [DashboardController::class, 'assignConfig'])->name('dashboard.tab.assign-config');
+    Route::post('/dashboard/tab/{id}/unassign-config', [DashboardController::class, 'unassignConfig'])->name('dashboard.tab.unassign-config');
+    Route::delete('/dashboard/tab/{id}/unassign-config/{configId}', [DashboardController::class, 'unassignConfig'])->name('dashboard.tab.unassign-config.delete');
     Route::post('/dashboard/tab/{id}/restore',      [DashboardController::class, 'restore'])->name('dashboard.tab.restore');
 
     // ── Module 1: Game Config ──────────────────────────────────────────
@@ -68,6 +70,9 @@ Route::middleware('auth')->group(function () {
     Route::post('tabs/{tab}/restore',        [TabController::class, 'restore'])->name('tabs.restore');
     Route::post('tabs/{tab}/unregister-mac', [TabController::class, 'unregisterMac'])->name('tabs.unregister_mac');
     Route::post('tabs/{tab}/assign-configs', [TabController::class, 'assignConfigs'])->name('tabs.assign_configs');
+    Route::post('tabs/{tab}/unassign-config', [TabController::class, 'unassignConfig'])->name('tabs.unassign_config');
+    Route::delete('tabs/{tab}/unassign-config/{configId}', [TabController::class, 'unassignConfig'])->name('tabs.unassign_config.delete');
+    Route::get('tabs/{tab}/configs',         [TabController::class, 'configs'])->name('tabs.configs');
     Route::post('tabs/{tab}/cashin',         [TabController::class, 'cashin'])->name('tabs.cashin');
     Route::post('tabs/{tab}/cashout',        [TabController::class, 'cashout'])->name('tabs.cashout');
     Route::get('tabs/{tab}/restore-state',   [TabController::class, 'restoreState'])->name('tabs.restore_state');

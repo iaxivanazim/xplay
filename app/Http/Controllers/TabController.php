@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesTabConfigResponses;
 use App\Models\Tab;
 use App\Models\TabStatus;
 use App\Models\TabSession;
@@ -17,6 +18,7 @@ use Illuminate\Support\Str;
 
 class TabController extends Controller
 {
+    use HandlesTabConfigResponses;
     public function index(Request $request)
     {
         // Automatically synchronize connection_status for tabs whose heartbeats or hardware registration have lapsed
@@ -61,7 +63,7 @@ class TabController extends Controller
         $machinesCount= $tabs->count();
         $activeCount  = $statuses->where('status', 'active')->count();
 
-        $gameConfigs = GameConfig::where('is_active', 1)->get();
+        $gameConfigs = GameConfig::where('is_active', 1)->with('gameType')->get();
 
         return view('tabs.index', compact(
             'tabs',
@@ -440,21 +442,7 @@ class TabController extends Controller
                 ]);
 
                 // Sync assigned game configs (including the primary one)
-                $assignedConfigIds = $request->input('game_configs', []);
-                if (!in_array($primaryConfig->id, $assignedConfigIds)) {
-                    $assignedConfigIds[] = $primaryConfig->id;
-                }
-
-                $currentUserId = auth()->id();
-                foreach ($assignedConfigIds as $cfgId) {
-                    TabGameConfig::create([
-                        'tab_id'         => $tab->id,
-                        'game_config_id' => $cfgId,
-                        'is_active'      => 1,
-                        'assigned_by'    => $currentUserId,
-                        'assigned_at'    => now(),
-                    ]);
-                }
+                $tab->syncGameConfigs($primaryConfig, $request->input('game_configs', []), auth()->id());
 
                 // Create initial TabStatus for failure management
                 TabStatus::create([
@@ -509,9 +497,26 @@ class TabController extends Controller
     public function edit(Tab $tab)
     {
         $tab->load(['gameConfigs', 'statusRecord', 'currentSession']);
-        $gameConfigs = GameConfig::where('is_active', 1)->with('gameType')->get();
-        $gameTypes   = GameType::where('status', 1)->get();
         $assignedConfigIds = $tab->gameConfigs->pluck('id')->toArray();
+        if ($tab->game_config_id && !in_array($tab->game_config_id, $assignedConfigIds, true)) {
+            $assignedConfigIds[] = $tab->game_config_id;
+        }
+
+        $protectedIds = array_values(array_unique(array_filter(array_merge(
+            [$tab->game_config_id],
+            $assignedConfigIds
+        ))));
+
+        $gameConfigs = GameConfig::with('gameType')
+            ->where(function ($query) use ($protectedIds) {
+                $query->where('is_active', 1);
+                if (!empty($protectedIds)) {
+                    $query->orWhereIn('id', $protectedIds);
+                }
+            })
+            ->get();
+
+        $gameTypes = GameType::where('status', 1)->get();
 
         return view('tabs.edit', compact('tab', 'gameConfigs', 'gameTypes', 'assignedConfigIds'));
     }
@@ -567,23 +572,8 @@ class TabController extends Controller
                     'connection_status' => $connStatus,
                 ]);
 
-                // Sync assigned game configs
-                $assignedConfigIds = $request->input('game_configs', []);
-                if (!in_array($primaryConfig->id, $assignedConfigIds)) {
-                    $assignedConfigIds[] = $primaryConfig->id;
-                }
-
-                $currentUserId = auth()->id();
-                TabGameConfig::where('tab_id', $tab->id)->delete();
-                foreach ($assignedConfigIds as $cfgId) {
-                    TabGameConfig::create([
-                        'tab_id'         => $tab->id,
-                        'game_config_id' => $cfgId,
-                        'is_active'      => 1,
-                        'assigned_by'    => $currentUserId,
-                        'assigned_at'    => now(),
-                    ]);
-                }
+                // Sync assigned game configs (primary config is always preserved)
+                $tab->syncGameConfigs($primaryConfig, $request->input('game_configs', []), auth()->id());
 
                 // Sync status, lock_status, and connection_status to TabStatus
                 if ($tab->statusRecord) {
@@ -713,35 +703,41 @@ class TabController extends Controller
             'game_config_id' => 'required|exists:game_configs,id',
             'game_configs'   => 'nullable|array',
             'game_configs.*' => 'exists:game_configs,id',
+            'mode'           => 'nullable|string|in:sync,add',
+            'set_as_primary' => 'nullable|boolean',
         ]);
 
-        DB::transaction(function () use ($request, $tab) {
-            $primaryConfig = GameConfig::findOrFail($request->game_config_id);
+        $primaryConfig = GameConfig::findOrFail($request->game_config_id);
 
-            $tab->update([
-                'game_config_id' => $primaryConfig->id,
-                'game_type_id'   => $primaryConfig->game_type_id,
-            ]);
+        if ($request->input('mode') === 'add') {
+            $tab->assignGameConfig($primaryConfig, $request->boolean('set_as_primary', false), auth()->id());
+        } else {
+            $tab->syncGameConfigs($primaryConfig, $request->input('game_configs', []), auth()->id());
+        }
 
-            $assignedConfigIds = $request->input('game_configs', []);
-            if (!in_array($primaryConfig->id, $assignedConfigIds)) {
-                $assignedConfigIds[] = $primaryConfig->id;
-            }
+        $message = "Game configurations updated for Tab '{$tab->table_name}'.";
 
-            TabGameConfig::where('tab_id', $tab->id)->delete();
-            foreach ($assignedConfigIds as $cfgId) {
-                TabGameConfig::create([
-                    'tab_id'         => $tab->id,
-                    'game_config_id' => $cfgId,
-                    'is_active'      => 1,
-                    'assigned_by'    => auth()->id(),
-                    'assigned_at'    => now(),
-                ]);
-            }
-        });
+        return $this->tabConfigResponse($request, $tab, true, $message, 200, 'ASSIGNED');
+    }
 
-        return redirect()->back()
-            ->with('success', "Game configurations assigned to Tab '{$tab->table_name}'.");
+    public function configs(Tab $tab)
+    {
+        $tab->load(['gameConfig.gameType']);
+
+        return response()->json([
+            'success'          => true,
+            'tab_id'           => $tab->id,
+            'tab_number'       => $tab->tab_number,
+            'table_name'       => $tab->table_name,
+            'game_config_id'   => $tab->game_config_id,
+            'game_config_name' => $tab->gameConfig?->name,
+            'assigned_configs' => $tab->assignedConfigsPayload(),
+        ]);
+    }
+
+    public function unassignConfig(Request $request, Tab $tab, $configId = null)
+    {
+        return $this->handleUnassignTabConfig($request, $tab, $configId);
     }
 
     // ── Cashin: Assign Player & Add Cash ─────────────────────────

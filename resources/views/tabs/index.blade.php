@@ -339,7 +339,7 @@
                                 <td class="text-end text-white">${{ number_format($betVal, 2) }}</td>
 
                                 {{-- CONFIG --}}
-                                <td>
+                                <td id="tabConfigCell_{{ $tab->id }}">
                                     <span class="badge" style="background:#1e293b; color:#38bdf8; font-size:10px; font-weight:normal;" title="{{ $tab->gameConfig?->name }}">
                                         {{ $tab->gameConfig?->name ?? 'None' }}
                                     </span>
@@ -348,6 +348,12 @@
                                             +{{ $tab->gameConfigs->count() - 1 }}
                                         </span>
                                     @endif
+                                    <button type="button"
+                                            class="btn btn-link btn-sm p-0 ms-1 text-warning manage-tab-configs-btn"
+                                            data-tab-id="{{ $tab->id }}"
+                                            title="Manage / Unassign Game Configs">
+                                        <i class="bi bi-sliders"></i>
+                                    </button>
                                 </td>
 
                                 {{-- ACTIONS --}}
@@ -493,4 +499,172 @@
             </div>
         </div>
     </div>
+
+    {{-- Shared Modal: Manage Tab Game Configs (Assign / Unassign / Set Primary) --}}
+    <div class="modal fade" id="manageTabConfigsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content" style="background:#132235; border:1px solid #233c58; color:#fff;">
+                <div class="modal-header border-secondary">
+                    <h6 class="modal-title text-warning fw-bold">
+                        <i class="bi bi-controller me-2"></i>Manage Game Configs: <span id="tabCfgModalTitle">Tab</span>
+                    </h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="tabCfgModalAlert" class="alert d-none border-0 py-2 px-3 small mb-3" role="alert"></div>
+
+                    <form id="tabListAssignConfigForm" class="mb-4 pb-3 border-bottom border-secondary">
+                        @csrf
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-7">
+                                <label class="form-label small text-secondary mb-1">Add Game Configuration</label>
+                                <select id="tabListAssignSelect" class="form-select form-select-sm bg-black text-white border-secondary" required>
+                                    <option value="">-- Select Game Configuration --</option>
+                                    @foreach($gameConfigs as $cfg)
+                                        <option value="{{ $cfg->id }}" data-base-label="{{ $cfg->name }} ({{ $cfg->gameType?->name }})">
+                                            {{ $cfg->name }} ({{ $cfg->gameType?->name }})
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" id="tabListSetPrimaryCheck">
+                                    <label class="form-check-label small text-white" for="tabListSetPrimaryCheck">
+                                        Set as Primary
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-2">
+                                <button type="submit" class="btn btn-warning btn-sm fw-bold w-100" id="tabListAssignBtn">
+                                    <i class="bi bi-plus-circle me-1"></i>Assign
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-uppercase text-white">Assigned Game Configs</span>
+                        <span class="badge bg-info text-dark" id="tabListCfgCountBadge">0</span>
+                    </div>
+                    <div class="text-secondary mb-2" style="font-size:11px;">
+                        Unassign configs that are no longer needed. The primary game config cannot be removed as every tab must have at least one config assigned.
+                    </div>
+                    <div id="tabListAssignedConfigsContainer" class="d-flex flex-column gap-2" style="max-height:240px; overflow-y:auto;"></div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @push('scripts')
+    @include('tabs.partials.config_manager_helpers')
+    <script>
+        (function () {
+            let activeManageTabId = null;
+            const modalEl = document.getElementById('manageTabConfigsModal');
+            if (!modalEl) return;
+            const manageModal = new bootstrap.Modal(modalEl);
+
+            function updateTableConfigCell(tabId, primaryName, configs) {
+                const cell = document.getElementById(`tabConfigCell_${tabId}`);
+                if (!cell) return;
+                const extraCount = Math.max(0, configs.length - 1);
+                const titles = configs.map(c => c.name).join(', ');
+                cell.innerHTML = `
+                    <span class="badge" style="background:#1e293b; color:#38bdf8; font-size:10px; font-weight:normal;" title="${TabConfigManager.escapeHtml(primaryName || '')}">
+                        ${TabConfigManager.escapeHtml(primaryName || 'None')}
+                    </span>
+                    ${extraCount > 0 ? `<span class="badge bg-secondary" style="font-size:9px;" title="${TabConfigManager.escapeHtml(titles)}">+${extraCount}</span>` : ''}
+                    <button type="button"
+                            class="btn btn-link btn-sm p-0 ms-1 text-warning manage-tab-configs-btn"
+                            data-tab-id="${tabId}"
+                            title="Manage / Unassign Game Configs">
+                        <i class="bi bi-sliders"></i>
+                    </button>
+                `;
+            }
+
+            function renderTabListConfigs(tabId, primaryId, primaryName, configs) {
+                const list = Array.isArray(configs) ? configs : [];
+                TabConfigManager.renderConfigs({
+                    listEl: document.getElementById('tabListAssignedConfigsContainer'),
+                    countBadge: document.getElementById('tabListCfgCountBadge'),
+                    selectEl: document.getElementById('tabListAssignSelect'),
+                    assignedConfigs: list,
+                    primaryConfigId: primaryId,
+                    primaryConfigName: primaryName,
+                    itemBg: '#0d1724',
+                    borderColor: '#233c58',
+                    showLimits: false,
+                });
+                updateTableConfigCell(tabId, primaryName, list);
+            }
+
+            function postTabListConfigAction(url, payload, btn = null) {
+                if (!activeManageTabId) return;
+                TabConfigManager.postAction({
+                    url,
+                    payload,
+                    triggerBtn: btn,
+                    alertEl: document.getElementById('tabCfgModalAlert'),
+                    onUpdate: (data) => renderTabListConfigs(activeManageTabId, data.game_config_id, data.game_config_name, data.assigned_configs),
+                });
+            }
+
+            document.addEventListener('click', function (e) {
+                const openBtn = e.target.closest('.manage-tab-configs-btn');
+                if (openBtn) {
+                    activeManageTabId = openBtn.dataset.tabId;
+                    TabConfigManager.hideAlert(document.getElementById('tabCfgModalAlert'));
+                    document.getElementById('tabListSetPrimaryCheck').checked = false;
+                    fetch(`/tabs/${activeManageTabId}/configs`, { headers: { 'Accept': 'application/json' } })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (!data.success) return;
+                            document.getElementById('tabCfgModalTitle').textContent = `${data.table_name} (Tab #${data.tab_number})`;
+                            renderTabListConfigs(activeManageTabId, data.game_config_id, data.game_config_name, data.assigned_configs || []);
+                            manageModal.show();
+                        });
+                    return;
+                }
+
+                const unassignBtn = e.target.closest('.unassign-config-btn');
+                if (unassignBtn && activeManageTabId && modalEl.contains(unassignBtn)) {
+                    postTabListConfigAction(`/tabs/${activeManageTabId}/unassign-config`, { game_config_id: unassignBtn.dataset.configId }, unassignBtn);
+                    return;
+                }
+
+                const primaryBtn = e.target.closest('.set-primary-config-btn');
+                if (primaryBtn && activeManageTabId && modalEl.contains(primaryBtn)) {
+                    postTabListConfigAction(`/tabs/${activeManageTabId}/assign-configs`, { game_config_id: primaryBtn.dataset.configId, mode: 'add', set_as_primary: 1 }, primaryBtn);
+                }
+            });
+
+            document.getElementById('tabListAssignConfigForm')?.addEventListener('submit', function (e) {
+                e.preventDefault();
+                if (!activeManageTabId) return;
+                const selectEl = document.getElementById('tabListAssignSelect');
+                const setPrimaryEl = document.getElementById('tabListSetPrimaryCheck');
+                const btn = document.getElementById('tabListAssignBtn');
+                if (!selectEl?.value) {
+                    TabConfigManager.showAlert(document.getElementById('tabCfgModalAlert'), 'Please select a game configuration.', false);
+                    return;
+                }
+                postTabListConfigAction(
+                    `/tabs/${activeManageTabId}/assign-configs`,
+                    {
+                        game_config_id: selectEl.value,
+                        mode: 'add',
+                        set_as_primary: setPrimaryEl?.checked ? 1 : 0,
+                    },
+                    btn
+                );
+                if (setPrimaryEl) setPrimaryEl.checked = false;
+            });
+        })();
+    </script>
+    @endpush
 </x-app-layout>

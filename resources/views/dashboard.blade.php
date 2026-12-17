@@ -560,27 +560,50 @@
                             </form>
                         </div>
 
-                        {{-- 3. ASSIGN GAME CONFIG PANE (Cashier Side Game Switch) --}}
+                        {{-- 3. ASSIGN / UNASSIGN GAME CONFIG PANE --}}
                         <div class="tab-pane fade" id="pane-config" role="tabpanel">
-                            <form id="assignConfigForm" method="POST" action="">
+                            <div id="configActionAlert" class="alert d-none border-0 py-2 px-3 small mb-3" role="alert"></div>
+
+                            <form id="assignConfigForm" method="POST" action="" class="mb-4 pb-3 border-bottom border-secondary">
                                 @csrf
-                                <div class="mb-3">
-                                    <label class="form-label text-secondary small">Assign / Switch Game Configuration for this Tab</label>
+                                <div class="mb-2">
+                                    <label class="form-label text-secondary small">Add / Assign Game Configuration to this Tab</label>
                                     <select name="game_config_id" id="assign_game_config_select" class="form-select bg-black text-white border-secondary" required>
+                                        <option value="">-- Select Game Configuration --</option>
                                         @foreach($gameConfigs as $cfg)
-                                            <option value="{{ $cfg->id }}">
+                                            <option value="{{ $cfg->id }}" data-base-label="{{ $cfg->name }} ({{ $cfg->gameType?->name }}) - Limits: {{ $cfg->min_bet }} to {{ $cfg->max_bet }}">
                                                 {{ $cfg->name }} ({{ $cfg->gameType?->name }}) - Limits: {{ $cfg->min_bet }} to {{ $cfg->max_bet }}
                                             </option>
                                         @endforeach
                                     </select>
+                                </div>
+                                <div class="form-check mb-3">
+                                    <input type="hidden" name="set_as_primary" value="0">
+                                    <input class="form-check-input" type="checkbox" name="set_as_primary" value="1" id="assign_set_primary">
+                                    <label class="form-check-label text-white small" for="assign_set_primary">
+                                        Set as Primary Default Game Config
+                                    </label>
                                     <div class="form-text text-secondary" style="font-size:11px;">
-                                        Cashier can assign any Game Config to this Tab. If not already assigned, it will automatically be added to this tab's assigned games list.
+                                        Leave unchecked to add this config as an additional game without changing the tab's primary config.
                                     </div>
                                 </div>
-                                <button type="submit" class="btn btn-warning fw-bold px-4">
-                                    <i class="bi bi-check2-circle me-1"></i>Assign Config to Tab
+                                <button type="submit" class="btn btn-warning fw-bold px-4 btn-sm" id="assignConfigSubmitBtn">
+                                    <i class="bi bi-plus-circle me-1"></i>Assign Config to Tab
                                 </button>
                             </form>
+
+                            <div id="assignedConfigsSection">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="text-white fw-bold mb-0 small text-uppercase">
+                                        <i class="bi bi-list-check text-warning me-1"></i>Currently Assigned Game Configs
+                                    </h6>
+                                    <span class="badge bg-info text-dark" id="assignedConfigsCountBadge">0</span>
+                                </div>
+                                <div class="text-secondary mb-2" style="font-size:11px;">
+                                    Unassign configs that are no longer needed. The primary game config cannot be removed as every tab must keep at least one game config assigned.
+                                </div>
+                                <div id="assignedConfigsList" class="d-flex flex-column gap-2" style="max-height:220px; overflow-y:auto;"></div>
+                            </div>
                         </div>
 
                         {{-- 4. LOCK / BREAK PANE --}}
@@ -629,6 +652,7 @@
     </div>
 
     @push('scripts')
+    @include('tabs.partials.config_manager_helpers')
     <script>
         let currentTabId = null;
         const drawerModal = new bootstrap.Modal(document.getElementById('tabDrawerModal'));
@@ -724,10 +748,10 @@
                     document.getElementById('drawer_otp').innerText = s.current_otp ? s.current_otp : (bal > 0 ? 'Not Set (1st Lock)' : '------');
                     document.getElementById('drawer_active_config').innerText = `Config: ${t.game_config_name || 'None'}`;
 
-                    // Config selector
-                    if (t.game_config_id) {
-                        document.getElementById('assign_game_config_select').value = t.game_config_id;
-                    }
+                    // Config selector & assigned configs list
+                    TabConfigManager.hideAlert(document.getElementById('configActionAlert'));
+                    document.getElementById('assign_set_primary').checked = false;
+                    renderDashboardAssignedConfigs(t.assigned_configs || [], t.game_config_id, t.game_config_name);
 
                     // Enable/disable cashout button based on balance
                     const cashoutBtn = document.getElementById('cashoutSubmitBtn');
@@ -754,6 +778,78 @@
                     console.error('Error fetching tab details:', err);
                 });
         }
+
+        function renderDashboardAssignedConfigs(assignedConfigs, primaryConfigId, primaryConfigName) {
+            TabConfigManager.renderConfigs({
+                listEl: document.getElementById('assignedConfigsList'),
+                countBadge: document.getElementById('assignedConfigsCountBadge'),
+                selectEl: document.getElementById('assign_game_config_select'),
+                headerEl: document.getElementById('drawer_active_config'),
+                assignedConfigs,
+                primaryConfigId,
+                primaryConfigName,
+                itemBg: '#09131d',
+                borderColor: '#1a2f47',
+                showLimits: true,
+            });
+        }
+
+        function postDashboardConfigAction(url, payload, triggerBtn = null) {
+            if (!currentTabId) return;
+            TabConfigManager.postAction({
+                url,
+                payload,
+                triggerBtn,
+                alertEl: document.getElementById('configActionAlert'),
+                onUpdate: (data) => renderDashboardAssignedConfigs(data.assigned_configs, data.game_config_id, data.game_config_name),
+            });
+        }
+
+        document.getElementById('assignConfigForm')?.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (!currentTabId) return;
+
+            const selectEl = document.getElementById('assign_game_config_select');
+            const submitBtn = document.getElementById('assignConfigSubmitBtn');
+            const setPrimaryCheckbox = document.getElementById('assign_set_primary');
+            const gameConfigId = selectEl?.value;
+
+            if (!gameConfigId) {
+                TabConfigManager.showAlert(document.getElementById('configActionAlert'), 'Please select a game configuration to assign.', false);
+                return;
+            }
+
+            postDashboardConfigAction(
+                `/dashboard/tab/${currentTabId}/assign-config`,
+                {
+                    game_config_id: gameConfigId,
+                    set_as_primary: setPrimaryCheckbox?.checked ? 1 : 0,
+                },
+                submitBtn
+            );
+            if (setPrimaryCheckbox) setPrimaryCheckbox.checked = false;
+        });
+
+        document.getElementById('assignedConfigsList')?.addEventListener('click', function (e) {
+            const unassignBtn = e.target.closest('.unassign-config-btn');
+            if (unassignBtn && currentTabId) {
+                postDashboardConfigAction(
+                    `/dashboard/tab/${currentTabId}/unassign-config`,
+                    { game_config_id: unassignBtn.dataset.configId },
+                    unassignBtn
+                );
+                return;
+            }
+
+            const primaryBtn = e.target.closest('.set-primary-config-btn');
+            if (primaryBtn && currentTabId) {
+                postDashboardConfigAction(
+                    `/dashboard/tab/${currentTabId}/assign-config`,
+                    { game_config_id: primaryBtn.dataset.configId, set_as_primary: 1 },
+                    primaryBtn
+                );
+            }
+        });
 
         function triggerRestore() {
             if (!currentTabId) return;

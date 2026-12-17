@@ -110,46 +110,11 @@
                     </div>
 
                     {{-- Game Configuration Assignment --}}
-                    <div class="card border-0 mb-4" style="background:#111; box-shadow: 0 0 25px rgba(255,215,0,0.05);">
-                        <div class="card-header bg-transparent border-secondary text-warning fw-bold">
-                            <i class="bi bi-controller me-2"></i>Game Configuration Assignment
-                        </div>
-                        <div class="card-body p-4">
-                            <div class="mb-4">
-                                <label class="form-label text-secondary small">Primary Default Game Config <span class="text-danger">*</span></label>
-                                <select name="game_config_id" class="form-select bg-black text-white border-secondary" required>
-                                    <option value="">Select Primary Game Config</option>
-                                    @foreach($gameConfigs as $cfg)
-                                        <option value="{{ $cfg->id }}" {{ old('game_config_id') == $cfg->id ? 'selected' : '' }}>
-                                            {{ $cfg->name }} ({{ $cfg->gameType?->name }}) - Bets: {{ $cfg->min_bet }} to {{ $cfg->max_bet }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                <div class="form-text text-secondary" style="font-size:11px;">Foreign key reference to default Game Config for this tab.</div>
-                            </div>
-
-                            <div>
-                                <label class="form-label text-secondary small mb-2">
-                                    Additional Available Game Configs for this Tab (Multi-Game Tab)
-                                </label>
-                                <div class="row g-2">
-                                    @foreach($gameConfigs as $cfg)
-                                        <div class="col-md-6">
-                                            <div class="d-flex align-items-center p-2 rounded" style="background:#161f28; border:1px solid #233547;">
-                                                <input class="form-check-input me-2" type="checkbox" name="game_configs[]" value="{{ $cfg->id }}" id="cfg_{{ $cfg->id }}"
-                                                    {{ in_array($cfg->id, old('game_configs', [])) ? 'checked' : '' }}>
-                                                <label class="form-check-label text-white small" for="cfg_{{ $cfg->id }}">
-                                                    <strong>{{ $cfg->name }}</strong>
-                                                    <span class="text-secondary d-block" style="font-size:10px;">{{ $cfg->gameType?->name }}</span>
-                                                </label>
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                                <div class="form-text text-secondary mt-2" style="font-size:11px;">One tab can have multiple Game Configs assigned. Players can switch games at the tab.</div>
-                            </div>
-                        </div>
-                    </div>
+                    @include('tabs.partials.game_config_assignment', [
+                        'gameConfigs' => $gameConfigs,
+                        'tab' => null,
+                        'assignedConfigIds' => [],
+                    ])
                 </div>
 
                 {{-- Status & Save Card --}}

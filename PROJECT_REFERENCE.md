@@ -331,8 +331,8 @@ The system is organized into three distinct, specialized modules as requested by
   - `ip_address`: Network IP (e.g. `192.168.1.101`).
   - `active_mac`: Hardware MAC address for binding and anti-spoofing (enforced unique via `game_tables_active_mac_unique` with friendly validation & SQL error alerts).
   - `denomination`: Decimal ratio for credits (default `0.0100`).
-  - `game_config_id`: Primary default game config assigned to the tab.
-  - `tab_game_configs`: Pivot relation supporting **multiple game configs assigned to one tab** (allowing players to switch between Roulette, Baccarat, and Andar Bahar at the terminal).
+  - `game_config_id`: Primary default game config assigned to the tab (protected from removal so every tab keeps at least one assigned config).
+  - `tab_game_configs`: Pivot relation supporting **multiple game configs assigned to one tab** (allowing players to switch between Roulette, Baccarat, and Andar Bahar at the terminal), with UI & endpoint support to unassign non-primary configs via `/tabs`, `/tabs/{tab}/edit`, or the Cage Dashboard drawer (`POST|DELETE /tabs/{tab}/unassign-config`).
   - `lock_status`: `unlocked`, `locked`, `break`.
   - `status`: 1 = enabled, 0 = disabled.
   - `connection_status`: `online`, `offline`, `disconnected` (`last_seen_at` timeout `Tab::HEARTBEAT_TIMEOUT_SECONDS = 90`).
@@ -370,7 +370,7 @@ The system is organized into three distinct, specialized modules as requested by
   3. **Cashin (Buyin):** Cashier inputs amount and optional player credentials (Name, Phone, Member Card ID). Opens session in `tab_sessions` with `otp = NULL`, sets balance in `tab_statuses`, and records `BUYIN` in `table_ledgers`. (Player will set desired OTP on first lock).
   4. **Cashout:** Shows redeemable balance, records `CASHOUT` in `table_ledgers`, closes session in `tab_sessions`, zeroes tab balance, and resets OTP back to `NULL`.
   5. **Lock / Unlock:** Cashier emergency lock / override toggle between active play and Break Mode without losing the player's balance or OTP.
-  6. **Cashier Side Game Config Assignment:** Cashier can assign or switch the primary `game_config_id` directly from the drawer modal.
+  6. **Cashier Side Game Config Assignment & Unassignment:** Cashier can add additional game configs (optionally setting as primary `game_config_id`), switch primary among assigned configs, or unassign non-primary configs that are no longer needed (`POST|DELETE /dashboard/tab/{id}/unassign-config`). Primary game configs and the last remaining config on a tab are strictly protected from unassignment.
   7. **Disaster Recovery:** Displays the active recovery snapshot and allows instant push/sync to the physical tab hardware.
 
 ---
@@ -679,6 +679,7 @@ In the XPLAY ETG / Tab-Based Casino Gaming System, `U`, `E`, `F`, and `A` repres
 - [`RouletteResultingTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/RouletteResultingTest.php): 156-position Roulette resulting engine, station settlement, and history view (modal Prev/Next navigation, position dots hidden by default).
 - [`GameHistoryModuleTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/GameHistoryModuleTest.php): History Tab filter, Baccarat/Andar Bahar/Roulette API & web view, null/missing card safeguarding.
 - [`MetersModuleTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/MetersModuleTest.php): Continuous lifetime meter calculations across sessions, cashouts, game day changes, ledger APIs, and deduplicated history rounds.
+- [`TabGameConfigUnassignTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/TabGameConfigUnassignTest.php): Multi-game config assignment, switching primary, unassigning non-primary configs from Dashboard & Tab management, and primary/minimum-one protection.
 - [`VirtualsModulesTest.php`](file:///C:/xampp/htdocs/xplay/tests/Feature/VirtualsModulesTest.php): Core GameConfig, TabConfig, Dashboard card/session rendering, and crash recovery.
 
 *Update this document after every implementation.*

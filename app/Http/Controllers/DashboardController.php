@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesTabConfigResponses;
 use App\Models\Tab;
 use App\Models\TabStatus;
 use App\Models\TabSession;
-use App\Models\TabGameConfig;
 use App\Models\GameConfig;
 use App\Models\TableLedger;
 use App\Models\TabBalanceLog;
@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 
 class DashboardController extends Controller
 {
+    use HandlesTabConfigResponses;
     /**
      * Render the Cashier Cage Dashboard (Grid View matching screenshot).
      */
@@ -90,12 +91,7 @@ class DashboardController extends Controller
                 'game_config_name'       => $tab->gameConfig?->name,
                 'game_type'              => $tab->gameConfig?->gameType?->name,
                 'andar_bahar_game_count' => $tab->gameConfig?->andar_bahar_game_count,
-                'assigned_configs'       => $tab->gameConfigs->map(fn($c) => [
-                    'id'                     => $c->id,
-                    'name'                   => $c->name,
-                    'game'                   => $c->gameType?->name,
-                    'andar_bahar_game_count' => $c->andar_bahar_game_count,
-                ]),
+                'assigned_configs'       => $tab->assignedConfigsPayload(),
             ],
             'status'         => [
                 'current_balance'   => $status ? (float)$status->current_balance : 0.00,
@@ -435,34 +431,31 @@ class DashboardController extends Controller
 
         $request->validate([
             'game_config_id' => 'required|exists:game_configs,id',
+            'set_as_primary' => 'nullable|boolean',
         ]);
 
         $config = GameConfig::findOrFail($request->game_config_id);
+        $setAsPrimary = $request->has('set_as_primary')
+            ? $request->boolean('set_as_primary')
+            : true;
 
-        $tab->update([
-            'game_config_id' => $config->id,
-            'game_type_id'   => $config->game_type_id,
-        ]);
+        $tab->assignGameConfig($config, $setAsPrimary, auth()->id());
 
-        // Ensure this game config is registered in tab_game_configs
-        TabGameConfig::firstOrCreate(
-            [
-                'tab_id'         => $tab->id,
-                'game_config_id' => $config->id,
-            ],
-            [
-                'is_active'   => 1,
-                'assigned_by' => auth()->id(),
-                'assigned_at' => now(),
-            ]
-        );
+        $message = $setAsPrimary
+            ? "Game Config '{$config->name}' assigned as primary to Tab '{$tab->table_name}'."
+            : "Game Config '{$config->name}' assigned to Tab '{$tab->table_name}'.";
 
-        if ($request->wantsJson()) {
-            return response()->json(['success' => true, 'message' => "Game Config '{$config->name}' assigned to Tab '{$tab->table_name}'."]);
-        }
+        return $this->tabConfigResponse($request, $tab, true, $message, 200, 'ASSIGNED', 'dashboard');
+    }
 
-        return redirect()->route('dashboard')
-            ->with('success', "Game Config '{$config->name}' assigned to Tab '{$tab->table_name}'.");
+    /**
+     * Unassign a non-primary Game Config from a Tab from Dashboard Cashier side.
+     */
+    public function unassignConfig(Request $request, $id, $configId = null)
+    {
+        $tab = Tab::findOrFail($id);
+
+        return $this->handleUnassignTabConfig($request, $tab, $configId, 'dashboard');
     }
 
     /**
