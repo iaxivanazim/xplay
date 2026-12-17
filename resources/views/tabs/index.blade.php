@@ -112,6 +112,18 @@
         }
     </style>
 
+    @php
+        $tabPerms = auth()->user()?->permissions()->all() ?? [];
+        $canViewDash   = in_array('view-dashboard', $tabPerms, true);
+        $canCreateTabs = in_array('create-tabs', $tabPerms, true);
+        $canEditTabs   = in_array('edit-tabs', $tabPerms, true);
+        $canAssignCfg  = in_array('assign-tab-configs', $tabPerms, true);
+        $canViewCfg    = in_array('view-game_configs', $tabPerms, true);
+        $canCashin     = in_array('process-cashin', $tabPerms, true);
+        $canCashout    = in_array('process-cashout', $tabPerms, true);
+        $canLockTabs   = in_array('lock-tabs', $tabPerms, true);
+    @endphp
+
     {{-- TOP KPI BAR --}}
     <div class="cage-header-bar mb-3 rounded-2">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -144,14 +156,18 @@
                 <button type="button" class="btn cage-btn-subtle" onclick="alert('Day & Shift session active');">
                     Day & Shift
                 </button>
+                @if($canViewDash)
                 <a href="{{ route('dashboard') }}" class="btn cage-btn-subtle" title="Switch to Grid View">
                     <i class="bi bi-grid-fill me-1"></i>View (Grid)
                 </a>
+                @endif
                 <form method="POST" action="{{ route('logout') }}" class="d-inline">
                     @csrf
                     <button type="submit" class="btn cage-btn-subtle">Logout</button>
                 </form>
+                @if($canViewDash)
                 <a href="{{ route('dashboard') }}" class="btn cage-btn-exit">Exit</a>
+                @endif
             </div>
         </div>
     </div>
@@ -175,15 +191,22 @@
         <div class="col-lg-2">
             <div class="jackpot-card mb-3">
                 <div class="text-uppercase fw-bold text-secondary small mb-2">Actions</div>
+                @if($canCreateTabs)
                 <a href="{{ route('tabs.bulk_create') }}" class="btn btn-warning w-100 btn-sm fw-bold mb-2">
                     <i class="bi bi-collection-fill me-1"></i>Bulk Add Tabs
                 </a>
                 <a href="{{ route('tabs.create') }}" class="btn btn-outline-warning w-100 btn-sm fw-bold mb-2">
                     <i class="bi bi-plus-lg me-1"></i>New Single Tab
                 </a>
+                @endif
+                @if($canViewCfg)
                 <a href="{{ route('game_configs.index') }}" class="btn btn-outline-secondary w-100 btn-sm">
                     <i class="bi bi-gear-wide-connected me-1"></i>Game Configs
                 </a>
+                @endif
+                @if(!$canCreateTabs && !$canViewCfg)
+                <div class="text-secondary small">Read-only access</div>
+                @endif
             </div>
         </div>
 
@@ -348,26 +371,30 @@
                                             +{{ $tab->gameConfigs->count() - 1 }}
                                         </span>
                                     @endif
+                                    @if($canAssignCfg)
                                     <button type="button"
                                             class="btn btn-link btn-sm p-0 ms-1 text-warning manage-tab-configs-btn"
                                             data-tab-id="{{ $tab->id }}"
                                             title="Manage / Unassign Game Configs">
                                         <i class="bi bi-sliders"></i>
                                     </button>
+                                    @endif
                                 </td>
 
                                 {{-- ACTIONS --}}
                                 <td class="text-center">
                                     <div class="btn-group btn-group-sm">
+                                        @if($canCashin)
                                         {{-- Cashin Button --}}
                                         <button type="button" class="btn btn-outline-success btn-sm px-2"
                                             title="Cashin / Add Balance"
                                             data-bs-toggle="modal" data-bs-target="#cashinModal{{ $tab->id }}">
                                             <i class="bi bi-plus-circle"></i>
                                         </button>
+                                        @endif
 
+                                        @if($canCashout && $creditsVal > 0)
                                         {{-- Cashout Button --}}
-                                        @if($creditsVal > 0)
                                             <button type="button" class="btn btn-outline-warning btn-sm px-2"
                                                 title="Cashout Balance (${{ number_format($creditsVal, 2) }})"
                                                 data-bs-toggle="modal" data-bs-target="#cashoutModal{{ $tab->id }}">
@@ -375,6 +402,7 @@
                                             </button>
                                         @endif
 
+                                        @if($canLockTabs)
                                         {{-- Toggle Lock --}}
                                         <form method="POST" action="{{ route('tabs.toggle_lock', $tab->id) }}" class="d-inline">
                                             @csrf
@@ -383,11 +411,14 @@
                                                 <i class="bi {{ $isUnlocked ? 'bi-lock' : 'bi-unlock' }}"></i>
                                             </button>
                                         </form>
+                                        @endif
 
+                                        @if($canEditTabs)
                                         {{-- Edit --}}
                                         <a href="{{ route('tabs.edit', $tab->id) }}" class="btn btn-outline-primary btn-sm px-2" title="Edit Tab">
                                             <i class="bi bi-pencil"></i>
                                         </a>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

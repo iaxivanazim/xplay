@@ -305,11 +305,13 @@
                 </div>
 
                 {{-- Far Right Gear --}}
+                @if(auth()->user()?->hasPermission('view-tabs'))
                 <div>
                     <a href="{{ route('tabs.index') }}" class="text-secondary fs-5" title="Settings / Tabs Configuration">
                         <i class="bi bi-gear-fill"></i>
                     </a>
                 </div>
+                @endif
             </div>
         </div>
 
@@ -413,20 +415,26 @@
                             Day & Shift
                         </button>
 
+                        @if(auth()->user()?->hasPermission('view-tabs'))
                         <a href="{{ route('tabs.index') }}" class="cage-action-btn" title="Toggle List View">
                             <i class="bi bi-list-ul me-1"></i>View (List)
                         </a>
+                        @endif
 
+                        @if(auth()->user()?->hasPermission('view-game_configs'))
                         <a href="{{ route('game_configs.index') }}" class="cage-action-btn" title="Game Configurations">
                             <i class="bi bi-gear-wide-connected me-1"></i>Game Config
                         </a>
+                        @endif
 
                         <form method="POST" action="{{ route('logout') }}" class="mb-2">
                             @csrf
                             <button type="submit" class="cage-action-btn">Logout</button>
                         </form>
 
+                        @if(auth()->user()?->hasPermission('view-tabs'))
                         <a href="{{ route('tabs.index') }}" class="cage-btn-exit-solid">Exit</a>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -473,33 +481,50 @@
                         </div>
                     </div>
 
+                    @php
+                        $dashPerms = auth()->user()?->permissions()->all() ?? [];
+                        $canCashin = in_array('process-cashin', $dashPerms, true);
+                        $canCashout = in_array('process-cashout', $dashPerms, true);
+                        $canAssignCfg = in_array('assign-tab-configs', $dashPerms, true);
+                        $canLockTab = in_array('lock-tabs', $dashPerms, true);
+                        $canRestoreTab = in_array('restore-tab-state', $dashPerms, true);
+                    @endphp
+
                     {{-- Action Tabs --}}
                     <ul class="nav nav-pills mb-3 border-bottom border-secondary pb-2" id="drawerTabNav" role="tablist">
+                        @if($canCashin)
                         <li class="nav-item">
-                            <button class="nav-link active btn-sm" id="tab-cashin-btn" data-bs-toggle="pill" data-bs-target="#pane-cashin" type="button">
+                            <button class="nav-link btn-sm" id="tab-cashin-btn" data-bs-toggle="pill" data-bs-target="#pane-cashin" type="button">
                                 <i class="bi bi-plus-circle me-1"></i>Buyin / Assign Player
                             </button>
                         </li>
+                        @endif
+                        @if($canCashout)
                         <li class="nav-item">
                             <button class="nav-link btn-sm" id="tab-cashout-btn" data-bs-toggle="pill" data-bs-target="#pane-cashout" type="button">
                                 <i class="bi bi-wallet2 me-1"></i>Cashout
                             </button>
                         </li>
+                        @endif
                         <li class="nav-item">
                             <button class="nav-link btn-sm" id="tab-config-btn" data-bs-toggle="pill" data-bs-target="#pane-config" type="button">
-                                <i class="bi bi-controller me-1"></i>Assign Game Config
+                                <i class="bi bi-controller me-1"></i>{{ $canAssignCfg ? 'Assign Game Config' : 'Game Configs' }}
                             </button>
                         </li>
+                        @if($canLockTab)
                         <li class="nav-item">
                             <button class="nav-link btn-sm" id="tab-lock-btn" data-bs-toggle="pill" data-bs-target="#pane-lock" type="button">
                                 <i class="bi bi-shield-lock me-1"></i>Lock / Break
                             </button>
                         </li>
+                        @endif
+                        @if($canRestoreTab)
                         <li class="nav-item">
                             <button class="nav-link btn-sm text-info" id="tab-recovery-btn" data-bs-toggle="pill" data-bs-target="#pane-recovery" type="button">
                                 <i class="bi bi-arrow-counterclockwise me-1"></i>Disaster Recovery
                             </button>
                         </li>
+                        @endif
                     </ul>
 
                     <div class="tab-content" id="drawerTabContent">
@@ -564,6 +589,7 @@
                         <div class="tab-pane fade" id="pane-config" role="tabpanel">
                             <div id="configActionAlert" class="alert d-none border-0 py-2 px-3 small mb-3" role="alert"></div>
 
+                            @if($canAssignCfg)
                             <form id="assignConfigForm" method="POST" action="" class="mb-4 pb-3 border-bottom border-secondary">
                                 @csrf
                                 <div class="mb-2">
@@ -591,6 +617,7 @@
                                     <i class="bi bi-plus-circle me-1"></i>Assign Config to Tab
                                 </button>
                             </form>
+                            @endif
 
                             <div id="assignedConfigsSection">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
@@ -661,10 +688,19 @@
             currentTabId = tabId;
 
             // Set Form action URLs
-            document.getElementById('cashinForm').action = `/dashboard/tab/${tabId}/cashin`;
-            document.getElementById('cashoutForm').action = `/dashboard/tab/${tabId}/cashout`;
-            document.getElementById('toggleLockForm').action = `/dashboard/tab/${tabId}/toggle-lock`;
-            document.getElementById('assignConfigForm').action = `/dashboard/tab/${tabId}/assign-config`;
+            const cashinForm = document.getElementById('cashinForm');
+            if (cashinForm) cashinForm.action = `/dashboard/tab/${tabId}/cashin`;
+            const cashoutForm = document.getElementById('cashoutForm');
+            if (cashoutForm) cashoutForm.action = `/dashboard/tab/${tabId}/cashout`;
+            const toggleLockForm = document.getElementById('toggleLockForm');
+            if (toggleLockForm) toggleLockForm.action = `/dashboard/tab/${tabId}/toggle-lock`;
+            const assignConfigForm = document.getElementById('assignConfigForm');
+            if (assignConfigForm) assignConfigForm.action = `/dashboard/tab/${tabId}/assign-config`;
+
+            const firstNavTabBtn = document.querySelector('#drawerTabNav .nav-link');
+            if (firstNavTabBtn) {
+                bootstrap.Tab.getOrCreateInstance(firstNavTabBtn).show();
+            }
 
             // Fetch live tab details
             fetch(`/dashboard/tab/${tabId}/details`)
@@ -750,7 +786,8 @@
 
                     // Config selector & assigned configs list
                     TabConfigManager.hideAlert(document.getElementById('configActionAlert'));
-                    document.getElementById('assign_set_primary').checked = false;
+                    const setPrimaryEl = document.getElementById('assign_set_primary');
+                    if (setPrimaryEl) setPrimaryEl.checked = false;
                     renderDashboardAssignedConfigs(t.assigned_configs || [], t.game_config_id, t.game_config_name);
 
                     // Enable/disable cashout button based on balance
@@ -791,6 +828,7 @@
                 itemBg: '#09131d',
                 borderColor: '#1a2f47',
                 showLimits: true,
+                readOnly: @json(!$canAssignCfg),
             });
         }
 

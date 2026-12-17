@@ -33,6 +33,7 @@
                 itemBg = '#09131d',
                 borderColor = '#1a2f47',
                 showLimits = true,
+                readOnly = false,
             } = opts;
 
             if (headerEl && primaryConfigName !== undefined) {
@@ -83,14 +84,16 @@
                     ? `<button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Primary game config cannot be unassigned. At least one game config must remain assigned.">
                            <i class="bi bi-lock-fill me-1"></i>Primary (Locked)
                        </button>`
-                    : `<div class="d-flex align-items-center gap-1 flex-shrink-0">
-                           <button type="button" class="btn btn-sm btn-outline-warning set-primary-config-btn" data-config-id="${cfg.id}" title="Set as Primary Game Config">
-                               <i class="bi bi-star me-1"></i>Set Primary
-                           </button>
-                           <button type="button" class="btn btn-sm btn-outline-danger unassign-config-btn" data-config-id="${cfg.id}" title="Unassign this game config from tab">
-                               <i class="bi bi-trash me-1"></i>Unassign
-                           </button>
-                       </div>`;
+                    : (readOnly
+                        ? ''
+                        : `<div class="d-flex align-items-center gap-1 flex-shrink-0">
+                               <button type="button" class="btn btn-sm btn-outline-warning set-primary-config-btn" data-config-id="${cfg.id}" title="Set as Primary Game Config">
+                                   <i class="bi bi-star me-1"></i>Set Primary
+                               </button>
+                               <button type="button" class="btn btn-sm btn-outline-danger unassign-config-btn" data-config-id="${cfg.id}" title="Unassign this game config from tab">
+                                   <i class="bi bi-trash me-1"></i>Unassign
+                               </button>
+                           </div>`);
 
                 return `
                     <div class="d-flex justify-content-between align-items-center gap-2 p-2 rounded"

@@ -18,7 +18,9 @@
                     </a>
                 </div>
 
+                @if(auth()->user()?->hasPermission('create-chips'))
                 <button class="btn btn-warning" onclick="newPreset()">+ New Preset</button>
+                @endif
             </div>
         </div>
 
@@ -129,18 +131,24 @@
         </div>
         <div class="text-center mt-4">
             @if($chip->status == 1)
-            <button type="submit" class="btn btn-warning">Save Preset</button>
-            <button type="button"
-                class="btn btn-danger"
-                onclick="deletePreset({{ $chip->id }})">
-                Delete
-            </button>
+                @if(auth()->user()?->hasPermission('edit-chips'))
+                <button type="submit" class="btn btn-warning">Save Preset</button>
+                @endif
+                @if(auth()->user()?->hasPermission('delete-chips'))
+                <button type="button"
+                    class="btn btn-danger"
+                    onclick="deletePreset({{ $chip->id }})">
+                    Delete
+                </button>
+                @endif
             @else
-            <button type="button"
-                class="btn btn-success"
-                onclick="restorePreset({{ $chip->id }})">
-                Restore
-            </button>
+                @if(auth()->user()?->hasPermission('edit-chips'))
+                <button type="button"
+                    class="btn btn-success"
+                    onclick="restorePreset({{ $chip->id }})">
+                    Restore
+                </button>
+                @endif
             @endif
         </div>
         </form>

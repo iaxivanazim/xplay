@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
-use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Support\Collection;
 
 class User extends Authenticatable
 {
@@ -29,17 +29,11 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
     ];
 
-    /**
-     * THIS is what Laravel uses to store user_id in session
-     */
     public function getAuthIdentifierName()
     {
         return 'id';
     }
 
-    /**
-     * THIS is what Laravel uses for login lookup
-     */
     public function username()
     {
         return 'username';
@@ -55,22 +49,29 @@ class User extends Authenticatable
         return $this->belongsToMany(Role::class);
     }
 
+    public function isActive(): bool
+    {
+        return (int) $this->status === 1;
+    }
+
     /**
      * Return a collection of permission slugs for this user.
-     * Combines the single `role` (if present) and any many-to-many `roles`.
+     * Combines the primary `role` and any many-to-many `roles`.
      */
-    public function permissions()
+    public function permissions(): Collection
     {
         $permissions = collect();
 
-        if ($this->role) {
-            $permissions = $permissions->merge($this->role->permissions->pluck('slug'));
+        $primaryRole = $this->relationLoaded('role') ? $this->getRelation('role') : $this->role()->with('permissions')->first();
+        if ($primaryRole) {
+            $primaryRole->loadMissing('permissions');
+            $permissions = $permissions->merge($primaryRole->permissions->pluck('slug'));
         }
 
-        if ($this->roles()->exists()) {
-            foreach ($this->roles as $role) {
-                $permissions = $permissions->merge($role->permissions->pluck('slug'));
-            }
+        $pivotRoles = $this->relationLoaded('roles') ? $this->getRelation('roles') : $this->roles()->with('permissions')->get();
+        foreach ($pivotRoles as $role) {
+            $role->loadMissing('permissions');
+            $permissions = $permissions->merge($role->permissions->pluck('slug'));
         }
 
         return $permissions->unique()->values();
@@ -78,12 +79,57 @@ class User extends Authenticatable
 
     public function hasPermission(string $permission): bool
     {
-        if ($this->role && $this->role->permissions()->where('slug', $permission)->exists()) {
+        return $this->hasAnyPermission([$permission]);
+    }
+
+    /**
+     * Check whether the user holds at least one of the given permission slugs.
+     *
+     * @param  array<int, string>  $permissions
+     */
+    public function hasAnyPermission(array $permissions): bool
+    {
+        $slugs = array_values(array_filter(array_map('trim', $permissions)));
+        if (empty($slugs)) {
+            return false;
+        }
+
+        if ($this->role && $this->role->permissions()->whereIn('slug', $slugs)->exists()) {
             return true;
         }
 
-        return $this->roles()->whereHas('permissions', function ($q) use ($permission) {
-            $q->where('slug', $permission);
+        return $this->roles()->whereHas('permissions', function ($q) use ($slugs) {
+            $q->whereIn('slug', $slugs);
         })->exists();
+    }
+
+    /**
+     * Determine the first accessible route name for post-login landing.
+     */
+    public function defaultLandingRoute(): string
+    {
+        $held = $this->permissions()->all();
+
+        $candidates = [
+            'view-dashboard'    => 'dashboard',
+            'view-tabs'         => 'tabs.index',
+            'view-game_configs' => 'game_configs.index',
+            'view-chips'        => 'chips.index',
+            'view-history'      => 'history.index',
+            'view-ledger'       => 'ledger.index',
+            'view-reports'      => 'reports.index',
+            'view-meters'       => 'meters.index',
+            'view-roles'        => 'roles.index',
+            'view-users'        => 'users.index',
+            'manage-resets'     => 'utilities.reset',
+        ];
+
+        foreach ($candidates as $permission => $routeName) {
+            if (in_array($permission, $held, true)) {
+                return $routeName;
+            }
+        }
+
+        return 'profile.edit';
     }
 }

@@ -39,9 +39,11 @@
                     </select>
                 </form>
 
+                @if(auth()->user()?->hasPermission('create-game_configs'))
                 <a href="{{ route('game_configs.create') }}" class="btn btn-warning btn-sm fw-bold">
                     <i class="bi bi-plus-lg me-1"></i>New Game Config
                 </a>
+                @endif
             </div>
         </div>
 
@@ -165,36 +167,40 @@
 
                                 {{-- Right Actions --}}
                                 <div class="d-flex align-items-center gap-2">
-                                    @if(!$cfg->is_default)
-                                        <form method="POST" action="{{ route('game_configs.set_default', $cfg->id) }}">
+                                    @if(auth()->user()?->hasPermission('edit-game_configs'))
+                                        @if(!$cfg->is_default)
+                                            <form method="POST" action="{{ route('game_configs.set_default', $cfg->id) }}">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-outline-warning" title="Set as default config for this game type">
+                                                    <i class="bi bi-star me-1"></i>Set Default
+                                                </button>
+                                            </form>
+                                        @endif
+
+                                        <form method="POST" action="{{ route('game_configs.toggle_active', $cfg->id) }}">
                                             @csrf
-                                            <button type="submit" class="btn btn-sm btn-outline-warning" title="Set as default config for this game type">
-                                                <i class="bi bi-star me-1"></i>Set Default
+                                            <button type="submit" class="btn btn-sm {{ $cfg->is_active ? 'btn-outline-secondary' : 'btn-outline-success' }}">
+                                                <i class="bi {{ $cfg->is_active ? 'bi-pause-circle' : 'bi-play-circle' }} me-1"></i>
+                                                {{ $cfg->is_active ? 'Deactivate' : 'Activate' }}
+                                            </button>
+                                        </form>
+
+                                        <a href="{{ route('game_configs.edit', $cfg->id) }}" class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-pencil-square me-1"></i>Edit
+                                        </a>
+                                    @endif
+
+                                    @if(auth()->user()?->hasPermission('delete-game_configs'))
+                                        <form method="POST" action="{{ route('game_configs.destroy', $cfg->id) }}"
+                                            onsubmit="return confirm('Are you sure you want to delete this configuration?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                {{ ($cfg->tabs_count ?? $cfg->tabs->count()) > 0 ? 'disabled' : '' }}>
+                                                <i class="bi bi-trash me-1"></i>Delete
                                             </button>
                                         </form>
                                     @endif
-
-                                    <form method="POST" action="{{ route('game_configs.toggle_active', $cfg->id) }}">
-                                        @csrf
-                                        <button type="submit" class="btn btn-sm {{ $cfg->is_active ? 'btn-outline-secondary' : 'btn-outline-success' }}">
-                                            <i class="bi {{ $cfg->is_active ? 'bi-pause-circle' : 'bi-play-circle' }} me-1"></i>
-                                            {{ $cfg->is_active ? 'Deactivate' : 'Activate' }}
-                                        </button>
-                                    </form>
-
-                                    <a href="{{ route('game_configs.edit', $cfg->id) }}" class="btn btn-sm btn-outline-primary">
-                                        <i class="bi bi-pencil-square me-1"></i>Edit
-                                    </a>
-
-                                    <form method="POST" action="{{ route('game_configs.destroy', $cfg->id) }}"
-                                        onsubmit="return confirm('Are you sure you want to delete this configuration?');">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-outline-danger"
-                                            {{ ($cfg->tabs_count ?? $cfg->tabs->count()) > 0 ? 'disabled' : '' }}>
-                                            <i class="bi bi-trash me-1"></i>Delete
-                                        </button>
-                                    </form>
                                 </div>
                             </div>
 
@@ -248,9 +254,11 @@
                 <div class="col-12 text-center py-5">
                     <div style="font-size:48px; opacity:0.2;">⚙️</div>
                     <div class="text-muted mt-3">No game configurations found.</div>
+                    @if(auth()->user()?->hasPermission('create-game_configs'))
                     <a href="{{ route('game_configs.create') }}" class="btn btn-warning btn-sm mt-3">
                         + Create First Game Config
                     </a>
+                    @endif
                 </div>
             @endforelse
         </div>

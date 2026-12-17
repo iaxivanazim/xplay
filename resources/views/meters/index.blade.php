@@ -214,9 +214,11 @@
                 <button type="button" class="btn meters-btn" onclick="refreshMetersData(true)" title="Refresh Now">
                     <i class="bi bi-arrow-clockwise me-1"></i>Refresh
                 </button>
+                @if(auth()->user()?->hasPermission('export-meters'))
                 <a href="{{ route('meters.export', request()->query()) }}" class="btn meters-btn" id="btnExportMeters">
                     <i class="bi bi-download me-1"></i>Export CSV
                 </a>
+                @endif
                 <button type="button" class="btn meters-btn" data-bs-toggle="collapse" data-bs-target="#meterDefinitionsCollapse">
                     <i class="bi bi-info-circle me-1"></i>Meter Definitions
                 </button>
